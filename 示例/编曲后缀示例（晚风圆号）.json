@@ -1,0 +1,10 @@
+{
+  "name": "编曲后缀示例（晚风圆号）",
+  "instrument": "晚风圆号",
+  "type": "midi",
+  "bpm": 120,
+  "ticks": 480,
+  "time_signature": "4/4",
+  "description": "试听对照：第一个 Q 是普通音，第二个 Q 多按 200 毫秒；AQ 和弦只延长 Q。",
+  "notes": "DQ0|UQ240|DQ720~200|UQ240|DAQ720~Q:250|UAQ240"
+}

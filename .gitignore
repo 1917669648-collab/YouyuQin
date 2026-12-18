@@ -1,0 +1,16 @@
+android/out/
+*.exe
+*.apk
+*.p12
+*.jks
+*.keystore
+*.dpapi
+*.key
+*.pem
+.env*
+local.properties
+preferences.json
+background.img
+.idea/
+.vscode/
+*.log

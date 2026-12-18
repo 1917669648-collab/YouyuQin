@@ -1,0 +1,8 @@
+{
+  "name": "紫霄",
+  "main": {
+    "paper":"#201e33", "ink":"#fff6ec", "dim":"#c1b7d5", "line":"#433b55",
+    "surface":"#343149", "selected":"#494060", "accent":"#e5c8fc", "on":"#352445"
+  },
+  "hud": {"wash":"#281739", "glow":"#f2c6ff"}
+}

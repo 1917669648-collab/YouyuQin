@@ -1,0 +1,253 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const keys = "ZXCVBNMASDFGHJQWERTYU"
+const maxBytes = 4 << 20
+
+var actionPattern = regexp.MustCompile(`^([DU])([A-Z]+|@)([0-9]+)$`)
+
+type Event struct {
+	At   time.Duration
+	Key  string
+	Down bool
+}
+type Score struct {
+	Name, Instrument string
+	Events           []Event
+	Length           time.Duration
+}
+type rawScore struct {
+	Name       string          `json:"name"`
+	Instrument string          `json:"instrument"`
+	Type       string          `json:"type"`
+	Notes      string          `json:"notes"`
+	BPM        json.RawMessage `json:"bpm"`
+	Ticks      json.RawMessage `json:"ticks"`
+}
+
+func number(raw json.RawMessage, def float64) (float64, error) {
+	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
+		return def, nil
+	}
+	s := string(raw)
+	if strings.HasPrefix(s, "\"") {
+		if err := json.Unmarshal(raw, &s); err != nil {
+			return 0, err
+		}
+	}
+	x, err := strconv.ParseFloat(s, 64)
+	if err != nil || math.IsInf(x, 0) || math.IsNaN(x) {
+		return 0, errors.New("数字格式不正确")
+	}
+	return x, nil
+}
+func readScoreFile(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(b) > maxBytes {
+		return nil, errors.New("JSON 超过 4 MB")
+	}
+	return b, nil
+}
+func load(path string) (Score, error) {
+	b, e := readScoreFile(path)
+	if e != nil {
+		return Score{}, e
+	}
+	return parse(b)
+}
+func parse(b []byte) (Score, error) {
+	flat, _, err := compileSustain(b)
+	if err != nil {
+		return Score{}, err
+	}
+	return parseBase(flat)
+}
+func parseBase(b []byte) (Score, error) {
+	var r rawScore
+	b = bytes.TrimPrefix(b, []byte{239, 187, 191})
+	if err := json.Unmarshal(b, &r); err != nil {
+		return Score{}, fmt.Errorf("不是有效的曲谱 JSON：%w", err)
+	}
+	if strings.TrimSpace(r.Type) != "midi" {
+		return Score{}, errors.New("此版只支持 AutoYuanQin 导出的 MIDI 型 JSON（type: midi）")
+	}
+	bpm, err := number(r.BPM, 120)
+	if err != nil || bpm < 20 || bpm > 400 {
+		return Score{}, errors.New("BPM 必须在 20–400 之间")
+	}
+	ticks, err := number(r.Ticks, 480)
+	if err != nil || ticks < 1 || ticks > 32767 || math.Floor(ticks) != ticks {
+		return Score{}, errors.New("ticks 必须是 1–32767 之间的整数")
+	}
+	fields := strings.Split(strings.TrimSpace(r.Notes), "|")
+	if len(fields) > 150000 {
+		return Score{}, errors.New("按键事件太多")
+	}
+	s := Score{Name: strings.TrimSpace(r.Name), Instrument: strings.TrimSpace(r.Instrument)}
+	if s.Name == "" {
+		s.Name = "未命名曲谱"
+	}
+	if s.Instrument == "" {
+		s.Instrument = "曲谱未标注"
+	}
+	var ns float64
+	held := map[byte]bool{}
+	for i, field := range fields {
+		tok := strings.TrimSpace(field)
+		if strings.HasPrefix(tok, "*") {
+			bpm, err = number(json.RawMessage(tok[1:]), 0)
+			if err != nil || bpm < 20 || bpm > 400 {
+				return Score{}, fmt.Errorf("第 %d 段变速值不正确", i+1)
+			}
+			continue
+		}
+		m := actionPattern.FindStringSubmatch(tok)
+		if m == nil {
+			return Score{}, fmt.Errorf("第 %d 段按键格式不正确", i+1)
+		}
+		delta, err := strconv.ParseUint(m[3], 10, 31)
+		if err != nil {
+			return Score{}, fmt.Errorf("第 %d 段等待过长", i+1)
+		}
+		ns += float64(delta) * float64(time.Minute) / (bpm * ticks)
+		if ns > float64(2*time.Hour) {
+			return Score{}, errors.New("曲谱长于 2 小时")
+		}
+		if m[2] == "@" {
+			continue
+		}
+		down := m[1] == "D"
+		var emit strings.Builder
+		for j := 0; j < len(m[2]); j++ {
+			k := m[2][j]
+			if !strings.ContainsRune(keys, rune(k)) {
+				return Score{}, fmt.Errorf("第 %d 段用了非琴键 %c", i+1, k)
+			}
+			// Some published files redundantly repeat a press or release; keep only real transitions.
+			if held[k] == down {
+				continue
+			}
+			held[k] = down
+			emit.WriteByte(k)
+		}
+		if emit.Len() > 0 {
+			s.Events = append(s.Events, Event{time.Duration(ns), emit.String(), down})
+		}
+	}
+	if len(s.Events) == 0 {
+		return Score{}, errors.New("曲谱中没有可播放音符")
+	}
+	s.Length = time.Duration(ns)
+	var pending strings.Builder
+	for i := 0; i < len(keys); i++ {
+		if held[keys[i]] {
+			pending.WriteByte(keys[i])
+		}
+	}
+	if pending.Len() > 0 {
+		s.Length += 90 * time.Millisecond
+		s.Events = append(s.Events, Event{s.Length, pending.String(), false})
+	}
+	return s, nil
+}
+
+type output interface {
+	Ready() bool
+	Apply(string, bool) error
+	Close()
+}
+type Player struct {
+	score             Score
+	out               output
+	idx, speed        int
+	started, pausedAt time.Time
+	held              [256]bool
+}
+
+func play(s Score, o output, speed int, now time.Time) *Player {
+	return &Player{score: spaceRepeats(s, speed), out: o, speed: speed, started: now}
+}
+func (p *Player) pos(now time.Time) time.Duration {
+	if !p.pausedAt.IsZero() {
+		now = p.pausedAt
+	}
+	return time.Duration(float64(now.Sub(p.started)) * float64(p.speed) / 100)
+}
+func (p *Player) heldKeys() string {
+	var s strings.Builder
+	for i := 0; i < len(keys); i++ {
+		if p.held[keys[i]] {
+			s.WriteByte(keys[i])
+		}
+	}
+	return s.String()
+}
+func (p *Player) pause(now time.Time) error {
+	if !p.out.Ready() {
+		return errors.New("目标窗口已切走，播放停止")
+	}
+	hs := p.heldKeys()
+	if p.pausedAt.IsZero() {
+		if hs != "" {
+			if err := p.out.Apply(hs, false); err != nil {
+				return err
+			}
+		}
+		p.pausedAt = now
+	} else {
+		if hs != "" {
+			if err := p.out.Apply(hs, true); err != nil {
+				return err
+			}
+		}
+		p.started = p.started.Add(now.Sub(p.pausedAt))
+		p.pausedAt = time.Time{}
+	}
+	return nil
+}
+func (p *Player) stop() {
+	// Output owns the actual pressed set, so even a partial send is cleaned up.
+	p.out.Close()
+	p.held = [256]bool{}
+}
+func (p *Player) step(now time.Time) (bool, error) {
+	if !p.out.Ready() {
+		return false, errors.New("目标窗口已切走，播放停止")
+	}
+	elapsed := p.pos(now)
+	if !p.pausedAt.IsZero() {
+		return false, nil
+	}
+	for p.idx < len(p.score.Events) && p.score.Events[p.idx].At <= elapsed {
+		e := p.score.Events[p.idx]
+		if err := p.out.Apply(e.Key, e.Down); err != nil {
+			return false, err
+		}
+		for j := 0; j < len(e.Key); j++ {
+			p.held[e.Key[j]] = e.Down
+		}
+		p.idx++
+	}
+	return p.idx == len(p.score.Events) && elapsed >= p.score.Length, nil
+}
