@@ -15,6 +15,24 @@ public class Check {
   try{Plan.read(s,120,500);throw new AssertionError(s);}catch(IllegalArgumentException expected){passed++;}
  }
  public static void main(String[] args)throws Exception{
+  for(String edition:new String[]{"手机适配版","电脑高还原版"}){
+   String file="溪声（"+edition+"）.json";
+   String raw=new String(Files.readAllBytes(Paths.get("..","示例",file)),"UTF-8");
+   Matcher events=Pattern.compile("\"notes\"\\s*:\\s*\"([^\"]+)\"").matcher(raw);
+   ok(events.find());
+   for(int rate:new int[]{50,75,100,125,150}){
+    ArrayList<Plan.Batch> notes=Plan.parse(events.group(1),120,500,rate);
+    ok(notes.size()==16);
+    for(int i=0;i<16;i++){
+     Plan.Batch group=notes.get(i);
+     ok(group.at==Math.round(i*25000.0/rate));
+     boolean found=false;
+     for(Plan.Hit note:group.hits)if(Plan.KEYS.charAt(note.key)=="ASDFGHGFDSAQWESA".charAt(i))found=true;
+     ok(found);
+    }
+    ok(Plan.touchSummary(notes,Plan.frames(notes)).isEmpty()==edition.startsWith("手机"));
+   }
+  }
   ArrayList<Plan.Batch> all=asset("check",14);
   ok(all.get(13).at-all.get(9).at==800);
   ArrayList<Plan.Batch> single=asset("single",3);

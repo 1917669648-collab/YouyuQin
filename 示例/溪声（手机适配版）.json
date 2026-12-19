@@ -1,0 +1,10 @@
+{
+  "name": "溪声（手机适配版）",
+  "author": "幽鱼琴项目",
+  "type": "midi",
+  "bpm": 120,
+  "ticks": 500,
+  "time_signature": "4/4",
+  "instrument": "风物之诗琴",
+  "notes": "DA0|DZC0|UA175|DS75|US175|DD75|UD175|DF75|UZC125|UF50|DB75|DG0|UG175|DH75|UH175|DG75|UG175|DF75|UB125|UF50|DD75|DXV0|UD175|DS75|US175|DA75|UA175|DQ75|UXV125|UQ50|DN75|DW0|UW175|DE75|UE175|DS75|US175|DA75|UN125|UA50"
+}

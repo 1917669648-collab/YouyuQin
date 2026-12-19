@@ -732,7 +732,7 @@ func main() {
 		return
 	}
 	create := user32.NewProc("CreateWindowExW")
-	h, _, _ := create.Call(0, pptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(u("幽鱼琴 0.7.3 · 延音编辑与兼容导出"))), 0x00CA0000, 0x80000000, 0x80000000, 790, 550, 0, 0, inst, 0)
+	h, _, _ := create.Call(0, pptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(u("幽鱼琴 0.7.4 · 延音编辑与兼容导出"))), 0x00CA0000, 0x80000000, 0x80000000, 790, 550, 0, 0, inst, 0)
 	if h == 0 {
 		return
 	}
