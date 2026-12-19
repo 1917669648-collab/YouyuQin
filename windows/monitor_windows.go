@@ -90,6 +90,12 @@ func (m *monitor) text(a *app, err error) string {
 		}
 		line = fmt.Sprintf("Windows 接收 %d/%d   持键 %s", g.accepted, g.attempted, held)
 	}
+	if k := home.prefs.Bindings[5]; k != 0 {
+		line += "   ·   下一首 " + keyLabel(k)
+	}
+	if a.active != nil && a.mode == "游戏演奏" && strings.HasPrefix(msg, "游戏演奏") {
+		msg = strings.TrimPrefix(msg, "游戏演奏　") + "  " + a.score.Name
+	}
 	kind := "侧键"
 	if a.sideVK != 5 && a.sideVK != 6 {
 		kind = "启停"

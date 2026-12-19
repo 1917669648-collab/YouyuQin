@@ -111,7 +111,8 @@ func (lib *library) add(path string) (int, bool, error) {
 
 type preferences struct {
 	Background         bool
-	Bindings           [5]int
+	Bindings           [6]int
+	Order              int
 	Theme, Overlay     int `json:"-"`
 	MainSkin, MiniSkin string
 	Selected           string
@@ -127,6 +128,18 @@ func (p *preferences) load(path string) {
 	b, e := os.ReadFile(path)
 	if e != nil || json.Unmarshal(b, p) != nil {
 		*p = preferences{MainSkin: qizhiName}
+	}
+	var old struct{ Bindings []int }
+	if json.Unmarshal(b, &old) == nil && len(old.Bindings) == 5 {
+		p.Bindings[5] = 'K'
+		for _, k := range old.Bindings {
+			if k == 'K' {
+				p.Bindings[5] = 0
+			}
+		}
+	}
+	if p.Order < 0 || p.Order >= len(orders) {
+		p.Order = 0
 	}
 	p.Theme = max(0, skinIndex(p.MainSkin))
 	p.Overlay = 1 + skinIndex(p.MiniSkin)

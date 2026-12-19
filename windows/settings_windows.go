@@ -10,7 +10,7 @@ import (
 
 func saveImage(out io.Writer, img image.Image) error { return png.Encode(out, img) }
 
-var defaultKeys = [5]int{38, 40, 27, 32, 0}
+var defaultKeys = [6]int{38, 40, 27, 32, 0, 'K'}
 
 func keyLabel(k int) string {
 	if k >= 65 && k <= 90 || k >= 48 && k <= 57 {
@@ -22,13 +22,13 @@ func keyLabel(k int) string {
 	return map[int]string{0: "关闭", 4: "中键", 5: "后退侧键", 6: "前进侧键", 27: "Esc", 32: "空格", 33: "PgUp", 34: "PgDn", 35: "End", 36: "Home", 37: "←", 38: "↑", 39: "→", 40: "↓", 45: "Insert", 46: "Delete"}[k]
 }
 func validBinding(index, k int) bool {
-	if index == 4 && k == 0 {
+	if index >= 4 && k == 0 {
 		return true
 	}
 	if k == 0 || k == 119 || k == 120 || keyLabel(k) == "" {
 		return false
 	}
-	if index == 4 {
+	if index >= 4 {
 		return !strings.ContainsRune(keys, rune(k)) && k != 27
 	}
 	return k > 6
@@ -37,7 +37,7 @@ func (f *front) restoreBindings() {
 	b := f.prefs.Bindings
 	seen := map[int]bool{}
 	for i, v := range b {
-		if !validBinding(i, v) || seen[v] {
+		if !validBinding(i, v) || v != 0 && seen[v] {
 			b = defaultKeys
 			break
 		}
@@ -48,6 +48,7 @@ func (f *front) restoreBindings() {
 }
 func (f *front) enableGameKey() {
 	k := f.prefs.Bindings[4]
+	f.nextEdge = sideGate{down: f.prefs.Bindings[5] != 0 && mouseDown(uintptr(f.prefs.Bindings[5]))}
 	ui.sideVK = uintptr(k)
 	ui.sideEdge = sideGate{down: k != 0 && mouseDown(uintptr(k))}
 	hud.presses = 0
@@ -62,10 +63,10 @@ func (f *front) enableGameKey() {
 }
 func (f *front) bind(k int) {
 	index := f.recording - 1
-	if index < 0 || index >= 5 {
+	if index < 0 || index >= len(defaultKeys) {
 		return
 	}
-	if index == 4 && (k == 8 || k == 46) {
+	if index >= 4 && (k == 8 || k == 46) {
 		k = 0
 	}
 	if !validBinding(index, k) {
@@ -73,7 +74,7 @@ func (f *front) bind(k int) {
 		return
 	}
 	for j, v := range f.prefs.Bindings {
-		if j != index && v == k {
+		if k != 0 && j != index && v == k {
 			f.tip = "此键已绑定其他动作，请换一个键"
 			return
 		}
@@ -110,6 +111,10 @@ func (f *front) keyDown(k int) {
 		return
 	}
 	switch k {
+	case f.prefs.Bindings[5]:
+		if k > 6 && !modifiedKey() {
+			f.click(playNextID)
+		}
 	case f.prefs.Bindings[0]:
 		f.move(-1)
 	case f.prefs.Bindings[1]:
@@ -129,9 +134,12 @@ func (f *front) settingsPanel(c canvas, p palette, b buttonFn) {
 	c.fill(434, 164, 492, 1, 0, p.line)
 	c.text("快捷键", 434, 185, 160, 33, 16, p.ink, 1, 0)
 	b(resetID, 822, 186, 104, 30, "恢复默认", p.surface, p.ink)
-	for i, label := range []string{"上一首", "下一首", "停止", "试听 / 暂停", "游戏内开始 / 停止"} {
-		y := 238 + i*51
+	for i, label := range []string{"上移选曲", "下移选曲", "停止", "试听 / 暂停", "游戏内开始 / 停止", "播放下一首"} {
+		y := 232 + i*46
 		scope := "主窗口"
+		if i == 5 {
+			scope = "窗口 / 原神"
+		}
 		if i == 4 {
 			scope = "原神前台"
 		}
@@ -145,7 +153,7 @@ func (f *front) settingsPanel(c canvas, p palette, b buttonFn) {
 		}
 		b(bindID+i, 773, y, 152, 33, text, bg, p.accent)
 	}
-	c.text("点选键位后按新键。游戏启停支持鼠标侧键，按 Delete 解除绑定。", 434, 524, 492, 24, 13, p.dim, 0, 0)
+	c.text("点选键位后按新键。后两项支持侧键，按 Delete 解除绑定。", 434, 524, 492, 24, 13, p.dim, 0, 0)
 	if f.tip == "" {
 		c.text("请避开游戏已有快捷键，幽鱼琴不会拦截它们。", 434, 550, 492, 25, 13, p.dim, 0, 0)
 	}
@@ -188,7 +196,7 @@ func (f *front) extraClick(id int) bool {
 			f.enableGameKey()
 			f.persist()
 			f.tip = "已恢复默认快捷键"
-		case id >= bindID && id < bindID+5:
+		case id >= bindID && id < bindID+len(defaultKeys):
 			f.recording = id - bindID + 1
 			f.tip = "点击空白处可取消录入"
 		}

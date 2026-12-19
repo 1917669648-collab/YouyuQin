@@ -627,6 +627,9 @@ func (a *app) sideTick(now time.Time) {
 }
 func (a *app) tick() {
 	now := time.Now()
+	if home.gameNext() {
+		return
+	}
 	a.sideTick(now)
 	if a.armed {
 		if now.Before(a.deadline) {
@@ -652,7 +655,10 @@ func (a *app) tick() {
 		return
 	}
 	if done {
-		a.halt("演奏完成")
+		g, _ := a.active.out.(*gameOut)
+		if !home.advance(g, true) {
+			a.halt("演奏完成")
+		}
 		return
 	}
 	if a.active.pausedAt.IsZero() {
@@ -732,7 +738,7 @@ func main() {
 		return
 	}
 	create := user32.NewProc("CreateWindowExW")
-	h, _, _ := create.Call(0, pptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(u("幽鱼琴 0.7.4 · 延音编辑与兼容导出"))), 0x00CA0000, 0x80000000, 0x80000000, 790, 550, 0, 0, inst, 0)
+	h, _, _ := create.Call(0, pptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(u("幽鱼琴 0.8.0 · 延音编辑与兼容导出"))), 0x00CA0000, 0x80000000, 0x80000000, 790, 550, 0, 0, inst, 0)
 	if h == 0 {
 		return
 	}

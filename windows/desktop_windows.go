@@ -75,7 +75,7 @@ func (f *front) bar(c canvas, p palette, b buttonFn) {
 	c.fill(-shift, -top, clientWidth, top, 0, p.paper)
 	icon(c, 14-shift, -32, 24)
 	c.text("Y O U Y U Q I N", 47-shift, -top, 112, top, 13, p.ink, 5, 0)
-	c.text("0.7.4", 162-shift, -top, 62, top, 12, p.dim, 0, 0)
+	c.text("0.8.0", 162-shift, -top, 62, top, 12, p.dim, 0, 0)
 	miniName := hudThemes[f.prefs.Overlay]
 	if f.prefs.Overlay == 0 {
 		miniName = "同步"
@@ -99,6 +99,9 @@ func (f *front) matches() []int {
 	var out []int
 	terms := strings.Fields(strings.ToLower(f.query))
 	for i, v := range f.lib.songs {
+		if f.instrument != "" && !hasInstrument(v.instrument, f.instrument) {
+			continue
+		}
 		if len(terms) > 0 {
 			hay := strings.ToLower(v.name + " " + v.instrument + " " + filepath.Base(v.path))
 			ok := true
@@ -176,8 +179,13 @@ func (f *front) list(c canvas, p palette, region func(int, int, int, int, int) b
 	}
 	c.text("#", 436, 66, 42, 23, 12, p.dim, 0, 1)
 	c.text("曲名", 483, 66, 200, 23, 12, p.dim, 0, 0)
-	c.text("乐器", 744, 66, 100, 23, 12, p.dim, 0, 0)
-	c.text("时长", 849, 66, 63, 23, 12, p.dim, 0, 2)
+	filter := f.instrument
+	if filter == "" {
+		filter = "全部乐器"
+	}
+	b(instrumentID, 674, 60, 116, 29, filter, p.surface, p.ink)
+	c.text("下一首", 864, 66, 64, 23, 12, p.dim, 0, 1)
+	c.text("时长", 795, 66, 60, 23, 12, p.dim, 0, 2)
 	for j := 0; j < rows; j++ {
 		k := f.page*rows + j
 		if k >= len(matches) {
@@ -186,7 +194,7 @@ func (f *front) list(c canvas, p palette, region func(int, int, int, int, int) b
 		i := matches[k]
 		song := f.lib.songs[i]
 		y := 93 + 42*j
-		hot := region(row+i, 432, y, 496, 40)
+		hot := region(row+i, 432, y, 431, 40)
 		ink := p.ink
 		if i == f.selected {
 			c.fill(432, y, 496, 40, 8, p.selected)
@@ -204,27 +212,37 @@ func (f *front) list(c canvas, p palette, region func(int, int, int, int, int) b
 		if strings.Contains(name, "（"+song.instrument) {
 			name = strings.Split(name, "（"+song.instrument)[0]
 		}
-		width := 248
+		width := 186
 		for _, other := range f.lib.songs[:i] {
 			if other.sum == song.sum && other.name == song.name {
-				width = 194
-				c.text("副本", 681, y, 46, 40, 12, p.dim, 0, 1)
+				width = 142
+				c.text("副本", 626, y, 46, 40, 12, p.dim, 0, 1)
 				break
 			}
 		}
 		c.text(name, 483, y, width, 40, 15, ink, boolFace(i == f.selected), 0)
-		c.text(song.instrument, 744, y, 106, 40, 13, p.dim, 0, 0)
-		c.text(fmtDur(song.duration), 854, y, 58, 40, 14, p.dim, 0, 2)
+		c.text(song.instrument, 679, y, 113, 40, 13, p.dim, 0, 0)
+		c.text(fmtDur(song.duration), 797, y, 58, 40, 14, p.dim, 0, 2)
+		label := "＋"
+		bg := p.surface
+		if pos := f.queuePos(i); pos >= 0 {
+			label = fmt.Sprintf("%d ×", pos+1)
+			bg = p.selected
+		}
+		b(queueBase+i, 871, y+5, 50, 30, label, bg, p.accent)
 	}
 	if len(matches) == 0 {
 		label := "没有匹配的曲谱"
-		if f.query == "" {
+		if f.query == "" && f.instrument == "" {
 			label = "把 JSON 曲谱拖到这里"
 		}
 		c.text(label, 432, 175, 496, 60, 17, p.dim, 0, 1)
 	}
 	b(importSong, 433, 356, 119, 34, "导入 JSON", p.surface, p.accent)
-	c.text("或拖入曲谱文件", 565, 356, 181, 34, 13, p.dim, 0, 0)
+	b(orderID, 561, 356, 106, 34, orders[f.prefs.Order], p.surface, p.ink)
+	if len(f.queue) > 0 {
+		b(clearQueueID, 675, 356, 73, 34, fmt.Sprintf("清空 %d", len(f.queue)), p.surface, p.accent)
+	}
 	if len(matches) > rows {
 		b(previous, 753, 356, 34, 34, "‹", p.surface, p.ink)
 		b(next, 892, 356, 34, 34, "›", p.surface, p.ink)

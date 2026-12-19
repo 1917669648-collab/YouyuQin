@@ -51,7 +51,7 @@ func (c canvas) action(p palette, id int, label string, x, y, w, h, bg, fg int, 
 		}
 		c.symbol(glyph, x, y, w, h, 12, fg)
 		return
-	case theme, mini, speed, side:
+	case theme, mini, speed, side, instrumentID, orderID:
 		c.text(label, x+3, y, w-22, h, 13, fg, 0, 1)
 		c.symbol(0xe70d, x+w-24, y, 17, h, 10, fg)
 		return
@@ -63,6 +63,8 @@ func (c canvas) action(p palette, id int, label string, x, y, w, h, bg, fg int, 
 		if strings.HasPrefix(label, "返回") {
 			glyph = 0xe72b
 		}
+	case playNextID:
+		glyph = 0xe893
 	case perform:
 		glyph = 0xe768
 		if busy() && ui.mode != "试听" {
@@ -148,7 +150,12 @@ func (f *front) transport(c canvas, p palette, b buttonFn) {
 		action = "停止演奏"
 	}
 	b(listen, 434, 513, 112, 43, preview, p.surface, p.ink)
-	b(perform, 558, 513, 260, 43, action, p.accent, p.on)
+	b(perform, 558, 513, 144, 43, action, p.accent, p.on)
+	nextLabel := "下一首"
+	if k := f.prefs.Bindings[5]; k != 0 && len(keyLabel(k)) == 1 {
+		nextLabel += " " + keyLabel(k)
+	}
+	b(playNextID, 714, 513, 104, 43, nextLabel, p.surface, p.accent)
 	b(stop, 830, 513, 96, 43, "停止", p.surface, p.ink)
 	status := ui.last
 	if strings.HasPrefix(status, "曲谱已加载") {
@@ -158,5 +165,8 @@ func (f *front) transport(c canvas, p palette, b buttonFn) {
 		}
 	}
 
+	if len(f.queue) > 0 && (strings.HasPrefix(ui.last, "曲谱已加载") || ui.last == "演奏完成" || ui.active != nil && !ui.armed) {
+		status += "   ·   待播 " + f.lib.songs[f.queue[0]].name
+	}
 	c.text(status, 434, 562, 492, 30, 12, p.dim, 0, 0)
 }

@@ -9,6 +9,9 @@ import (
 )
 
 type front struct {
+	instrument string
+	queue      []int
+	nextEdge   sideGate
 	extra
 	h                     uintptr
 	lib                   library
@@ -82,7 +85,7 @@ func (f *front) draw(c canvas) {
 	f.transport(c, p, button)
 	if f.popup != 0 {
 		labels, cur, x, y := f.options()
-		n := min(7, len(labels))
+		n := min(f.menuRows(), len(labels))
 		width := 154
 		if f.popup == noteTime {
 			width = 396
@@ -120,21 +123,23 @@ func (f *front) persist() {
 		ui.state("无法保存偏好，请检查文件夹写入权限")
 	}
 }
-func (f *front) choose(i int) {
+func (f *front) choose(i int) bool {
 	if i < 0 || i >= len(f.lib.songs) {
-		return
+		return false
 	}
 	if busy() {
 		ui.halt("已停止")
 	}
 	v := f.lib.songs[i]
-	if ui.setScore(v.path) {
+	ok := ui.setScore(v.path)
+	if ok {
 		f.selected = i
 		f.page = f.resultPage(i)
 		f.prefs.Selected = filepath.Base(v.path)
 		f.persist()
 	}
 	f.invalidate()
+	return ok
 }
 func (f *front) add(paths []string) {
 	if busy() {
@@ -160,6 +165,7 @@ func (f *front) add(paths []string) {
 			put(f.search, "")
 		}
 		f.query = ""
+		f.instrument = ""
 		f.choose(last)
 	}
 	if rejected > 0 {
@@ -171,8 +177,19 @@ func (f *front) add(paths []string) {
 	}
 	f.invalidate()
 }
+func (f *front) menuRows() int {
+	if f.popup == instrumentID {
+		return 12
+	}
+	return 7
+}
 func (f *front) options() ([]string, int, int, int) {
 	switch f.popup {
+	case instrumentID:
+		labels, cur := f.instruments()
+		return labels, cur, 670, 91
+	case orderID:
+		return orders, f.prefs.Order, 560, 192
 	case noteTime:
 		return make([]string, timeCount()), selection(ui.timeBox), 482, 113
 	case theme:
@@ -198,6 +215,15 @@ func (f *front) selectOption(id int) {
 		return
 	}
 	switch kind {
+	case instrumentID:
+		f.instrument = ""
+		if i != 0 {
+			f.instrument = labels[i]
+		}
+		f.page = 0
+		return
+	case orderID:
+		f.prefs.Order = i
 	case noteTime:
 		if !busy() {
 			sendMessage.Call(ui.timeBox, cbSetCurSel, arg(i), 0)
@@ -220,6 +246,10 @@ func (f *front) selectOption(id int) {
 		}
 		return
 	case side:
+		if i > 0 && f.prefs.Bindings[5] == 4+i {
+			ui.state("该侧键已用于下一首")
+			return
+		}
 		if !busy() {
 			sendMessage.Call(ui.sideBox, cbSetCurSel, arg(i), 0)
 			ui.chooseSide()
@@ -253,6 +283,10 @@ func (f *front) click(id int) {
 	if id >= option {
 		return
 	}
+	if id >= queueBase {
+		f.toggleQueue(id - queueBase)
+		return
+	}
 	if id >= row {
 		f.choose(id - row)
 		return
@@ -264,7 +298,13 @@ func (f *front) click(id int) {
 		f.page = max(f.page-1, 0)
 	case next:
 		f.page = min(f.page+1, (len(f.matches())-1)/rows)
-	case theme, mini, speed, side:
+	case playNextID:
+		if !ui.armed && (ui.active == nil || ui.mode == "试听") {
+			f.advance(nil, false)
+		}
+	case clearQueueID:
+		f.queue = nil
+	case theme, mini, speed, side, instrumentID, orderID:
 		if busy() && (id == speed || id == side) {
 			ui.state("请先停止播放")
 			return
@@ -275,7 +315,7 @@ func (f *front) click(id int) {
 		}
 		f.hover = 0
 		labels, cur, _, _ := f.options()
-		f.scroll = min(cur, max(0, len(labels)-7))
+		f.scroll = min(cur, max(0, len(labels)-f.menuRows()))
 	case listen:
 		if ui.active != nil {
 			ui.toggle()
@@ -357,13 +397,15 @@ func frontProc(h uintptr, m uint32, w, l uintptr) uintptr {
 		}
 		return 0
 	case 0x20b, 0x207:
-		if home.recording == 5 {
+		if home.recording >= 5 {
 			k := 4
 			if m == 0x20b {
 				k = 4 + int(w>>16)
 			}
 			home.bind(k)
 			home.invalidate()
+		} else if home.prefs.Bindings[5] != 0 && (m == 0x207 && home.prefs.Bindings[5] == 4 || m == 0x20b && home.prefs.Bindings[5] == 4+int(w>>16)) && !home.settings && home.popup == 0 && !modifiedKey() {
+			home.click(playNextID)
 		}
 		return 1
 	case 15:
@@ -414,7 +456,7 @@ func frontProc(h uintptr, m uint32, w, l uintptr) uintptr {
 			if int16(w>>16) > 0 {
 				d = -1
 			}
-			home.scroll = max(0, min(len(labels)-7, home.scroll+d))
+			home.scroll = max(0, min(len(labels)-home.menuRows(), home.scroll+d))
 			home.invalidate()
 			return 0
 		}
@@ -468,7 +510,7 @@ func (f *front) init(inst uintptr) bool {
 	r := box(0, 0, clientWidth, 600+top)
 	user32.NewProc("AdjustWindowRect").Call(uintptr(unsafe.Pointer(&r)), style, 0)
 	width, height := int(r.r-r.l), int(r.b-r.t)
-	f.h, _, _ = user32.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(u("YouyuLibrary"))), uintptr(unsafe.Pointer(u("幽鱼琴   ·   0.7.4"))), style, arg((int(win("GetSystemMetrics", 0))-width)/2), arg((int(win("GetSystemMetrics", 1))-height)/2-12), arg(width), arg(height), 0, 0, inst, 0)
+	f.h, _, _ = user32.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(u("YouyuLibrary"))), uintptr(unsafe.Pointer(u("幽鱼琴   ·   0.8.0"))), style, arg((int(win("GetSystemMetrics", 0))-width)/2), arg((int(win("GetSystemMetrics", 1))-height)/2-12), arg(width), arg(height), 0, 0, inst, 0)
 	if f.h == 0 {
 		return false
 	}
