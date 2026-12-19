@@ -79,6 +79,10 @@ final class Plan {
   }
   return out;
  }
+ static IllegalArgumentException excess(int at,int count,boolean overlap){
+  String pos=String.format(Locale.ROOT,"%02d:%02d.%03d",at/60000,at/1000%60,at%1000);
+  return new IllegalArgumentException(pos+(overlap?" 延音叠加":" 同时起音")+"需要 "+count+" 个触点，最多 10 个。"+(overlap?"请缩短重叠音。":"请拆分和弦。"));
+ }
  // Android 14 keeps touch identifiers until all fingers are up. A long
  // overlapping chain can exhaust them even when only three keys sound.
  // Split at the least costly release before the next chord runs out of IDs.
@@ -90,14 +94,14 @@ final class Plan {
    for(Hit h:b.hits){
     Hit note=new Hit(h.key,h.at,h.extra);note.until=h.until;copy.hits.add(note);
    }
-   need(copy.hits.size()<=10,"同时触点超过 10 个");
+   if(copy.hits.size()>10)throw excess(b.at,copy.hits.size(),false);
    notes.add(copy);
   }
   // Reject actual excess polyphony rather than silently dropping keys.
   int[] ends=new int[21];
   for(Batch b:notes){
    int count=b.hits.size();for(int end:ends)if(end>b.at)count++;
-   need(count<=10,"同时触点超过 10 个");
+   if(count>10)throw excess(b.at,count,true);
    for(Hit h:b.hits)ends[h.key]=h.until;
   }
   int from=0;
