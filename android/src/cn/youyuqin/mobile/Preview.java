@@ -8,10 +8,10 @@ final class Preview {
  private final AtomicInteger generation=new AtomicInteger();
  volatile int position; boolean active;
  void stop(){generation.incrementAndGet();active=false;position=0;}
- void start(int offset,List<Plan.Batch> song,android.app.Activity owner,Runnable done){
+ void start(int offset,List<Plan.Batch> song,android.app.Activity owner,Runnable started,java.util.function.Consumer<Boolean> done){
   stop();position=offset;int gen=generation.get();active=true;
   new Thread(()->{
-   AudioTrack audio=null;
+   AudioTrack audio=null;boolean ok=false;
    try{
     final int rate=24000;
     audio=new AudioTrack(AudioManager.STREAM_MUSIC,rate,AudioFormat.CHANNEL_OUT_MONO,AudioFormat.ENCODING_PCM_16BIT,
@@ -32,12 +32,13 @@ final class Preview {
       }
       buffer[s]=(short)Math.max(-30000,Math.min(30000,sum*5100));
      }
-     if(audio.write(buffer,0,480)<0)break;
+     if(audio.write(buffer,0,480)!=480)return;
+     if(t==offset)owner.runOnUiThread(()->{if(gen==generation.get())started.run();});
     }
-    if(gen==generation.get())audio.stop();
+    if(gen==generation.get()){audio.stop();ok=true;}
    }catch(RuntimeException ignored){}finally{
-    if(audio!=null)audio.release();
-    owner.runOnUiThread(()->{if(gen==generation.get()){active=false;done.run();}});
+    final boolean ended=ok;if(audio!=null)audio.release();
+    owner.runOnUiThread(()->{if(gen==generation.get()){active=false;done.accept(ended);}});
    }
   },"local-audio").start();
  }

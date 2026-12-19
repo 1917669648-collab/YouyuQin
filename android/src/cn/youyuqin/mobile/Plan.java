@@ -79,6 +79,10 @@ final class Plan {
   }
   return out;
  }
+ static IllegalArgumentException excess(int at,int count,boolean overlap){
+  String pos=String.format(Locale.ROOT,"%02d:%02d.%03d",at/60000,at/1000%60,at%1000);
+  return new IllegalArgumentException(pos+(overlap?" 延音叠加":" 同时起音")+"需要 "+count+" 个触点，最多 10 个。"+(overlap?"请缩短重叠音。":"请拆分和弦。"));
+ }
  // Android 14 keeps touch identifiers until all fingers are up. A long
  // overlapping chain can exhaust them even when only three keys sound.
  // Split at the least costly release before the next chord runs out of IDs.
@@ -90,14 +94,14 @@ final class Plan {
    for(Hit h:b.hits){
     Hit note=new Hit(h.key,h.at,h.extra);note.until=h.until;copy.hits.add(note);
    }
-   need(copy.hits.size()<=10,"同时触点超过 10 个");
+   if(copy.hits.size()>10)throw excess(b.at,copy.hits.size(),false);
    notes.add(copy);
   }
   // Reject actual excess polyphony rather than silently dropping keys.
   int[] ends=new int[21];
   for(Batch b:notes){
    int count=b.hits.size();for(int end:ends)if(end>b.at)count++;
-   need(count<=10,"同时触点超过 10 个");
+   if(count>10)throw excess(b.at,count,true);
    for(Hit h:b.hits)ends[h.key]=h.until;
   }
   int from=0;
@@ -164,11 +168,23 @@ final class Plan {
   }
   return changed==0?"":"为避免密集段漏音，游戏中 "+changed+" 个音提前松开，最多 "+max+" ms。原谱不变。";
  }
+ static String delayReport(int index,long queued,long focus,long callback){
+  return "\n第 "+(index+1)+" 组迟到 "+(queued+focus)+" ms · 进入时 "+queued+" ms · 前台检查 "+focus+" ms"
+    +(callback<0?"":" · 上组发送至回调 "+callback+" ms");
+ }
  // The first step of a continuation must contain only previously held pointers.
  // New fingers in the same chord start together at +1 ms instead of being
  // counted as continuations. Keep their planned release whenever possible.
  static int startOffset(boolean continuing, boolean hasHeld){
   return !continuing&&hasHeld?1:0;
+ }
+ // A new pointer joins at +1 ms. If a carried finger ends on that same
+ // step Android can dispatch DOWN with an invalid pointer index. Reserve
+ // a separate end step even when the callback margin exceeds the interval.
+ static long strokeEnd(long original,long delay,long untilNext,boolean joining){
+  long end=Math.max(Math.min(12,original),original-delay);
+  if(untilNext>=0)end=Math.min(end,Math.max(1,untilNext-18-delay));
+  return Math.max(joining?2:1,end);
  }
  static boolean game(String p){return "com.miHoYo.Yuanshen".equals(p)||"com.miHoYo.GenshinImpact".equals(p)||"com.miHoYo.ys.bilibili".equals(p);}
  static float coord(float[] corners,int k,int axis){

@@ -10,7 +10,7 @@ function Invoke-BuildStep($exe,[string[]]$arguments){
 Push-Location $PSScriptRoot
 try{
 $work=New-Item -ItemType Directory -Path ("out\build-"+[guid]::NewGuid().ToString("N"))
-$dest="$PSScriptRoot\out\YouyuQinM-v1.0.1.apk"
+$dest="$PSScriptRoot\out\YouyuQinM-v1.1.0-test.apk"
 $jar="$Platform\android.jar"
 $java="$jdk\java.exe"
 Invoke-BuildStep "$Tools\aapt2.exe" @("compile","--dir","res","-o","$work\res.zip")

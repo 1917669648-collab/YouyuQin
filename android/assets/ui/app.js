@@ -15,7 +15,11 @@ function clean(s){
 }
 const sel=()=>songs.find(x=>x.id===st.id)||songs[0]||{name:'正在读取曲谱',instrument:'',type:''}
 const cover=()=>st.photo?'cover.png?v='+encodeURIComponent(st.photo):(st.jade?'xiao.webp':'qizhi.webp')
-const shown=()=>{let a=songs.filter(v=>!onlyStars||favorites.has(v.id)).filter(v=>(v.name+' '+v.instrument+' '+v.type).toLowerCase().includes(query.trim().toLowerCase()));return desc?a.reverse():a}
+let instrumentFilter='',lastScope=''
+const modes=['手动切歌','顺序播放','列表循环','单曲循环']
+const parts=s=>(s.rawInstrument||'未标注').split(/[,，、/／;；|]/).map(x=>x.trim()).filter(Boolean)
+const instruments=()=>Array.from(new Set(songs.reduce((all,s)=>all.concat(parts(s)),[]))).sort()
+const shown=()=>{let a=songs.filter(v=>!instrumentFilter||parts(v).includes(instrumentFilter)).filter(v=>!onlyStars||favorites.has(v.id)).filter(v=>(v.name+' '+v.instrument+' '+v.type).toLowerCase().includes(query.trim().toLowerCase()));return desc?a.reverse():a}
 const rate=()=>Number(st.speed/100).toFixed(2)+'×'
 const playButton=cls=>B(st.playing?'pause':'play','listen',cls,'',st.playing?'暂停试听':'开始试听')
 window.addEventListener('message',event=>{
@@ -24,10 +28,10 @@ window.addEventListener('message',event=>{
  port.onmessage=e=>{
   const m=JSON.parse(e.data)
   if('time'in m){st.pos=m.time;progress();return}
-  if(m.go){onlyStars=false;scroll=0;query='';go(m.go);return}
+  if(m.go){instrumentFilter="";onlyStars=false;scroll=0;query='';go(m.go);return}
   if(m.notes){if(m.key===letter&&st.id===m.id&&page==='edit'){notes=m.notes;picked=0;render()}return}
   if(m.favorites){favorites=new Set(m.favorites);return}
-  if(m.songs)songs=m.songs.map(clean)
+  if(m.songs){songs=m.songs.map(s=>({...clean(s),rawInstrument:s.instrument.trim()}));lastScope='';if(!instruments().includes(instrumentFilter))instrumentFilter=''}
   if(m.state){
    const refresh=st.id!==m.state.id||st.speed!==m.state.speed
    st=m.state
@@ -39,13 +43,14 @@ window.addEventListener('message',event=>{
 function go(to){
  if(page==='library'&&to!==page){const el=document.querySelector('.scroll');scroll=el?el.scrollTop:0}
  if(to==='import')returnTo=page
- if(to==='edit'&&!st.ready)return; if(to==='edit'){letter=0;notes=[];send('notes',{n:letter})}
+ if(to==='edit'&&!st.ready)return; if(to==='edit'){if(st.playing)send('listen');letter=0;notes=[];send('notes',{n:letter})}
  page=to;menu='';fullList=false;render(true)
 }
 function back(){
  if(menu){menu='';render();return true}
- if(page==='library'&&onlyStars){onlyStars=false;render(true);return}
+ if(page==='library'&&onlyStars){onlyStars=false;render(true);return true}
  if(page==='library'&&query){query='';render();return true}
+ if(page==='library'&&instrumentFilter){instrumentFilter='';render(true);return true}
  if(page==='library')return false
  go(({ready:'player',edit:'player',help:'settings',import:returnTo,hud:'settings'})[page]||'library');return true
 }
@@ -54,13 +59,33 @@ function progress(){
  let range=document.querySelector('input[type=range]')
  if(range&&document.activeElement!==range){range.value=st.pos||0;range.style.setProperty('--pct',Math.min(100,100*st.pos/(st.duration||1))+'%')}
 }
+function tools(library){
+ const queue=st.queue||[]
+ const filter=library?'<select id="instrument" aria-label="乐器筛选"><option value="">全部乐器</option>'+instruments().map(v=>'<option '+(v===instrumentFilter?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select>':''
+ const mode='<select id="mode" aria-label="播放模式">'+modes.map((v,i)=>'<option value="'+i+'" '+(i===st.mode?'selected':'')+'>'+v+'</option>').join('')+'</select>'
+ const upcoming=songs.find(v=>v.id===queue[0])
+ return '<div class="flow">'+filter+mode+B('list-music','menu:queue','accent','待播 '+queue.length)+'</div>'+(upcoming?'<div class="upcoming clip">下一首 · '+esc(upcoming.name)+'</div>':'')
+}
+function queuePane(){
+ const q=st.queue||[]
+ return '<div class="between"><h3>待播队列</h3>'+B('','clearQueue','accent','清空')+'</div>'+
+ (q.map((id,i)=>{const s=songs.find(x=>x.id===id);return s?row('',(i+1)+' · '+s.name,s.instrument,'queue:'+id,'移除'):''}).join('')||'<p>点曲目右侧的 ＋ 加入队列</p>')+
+ '<div class="hint">队列优先于筛选和循环。手动切歌需点下一首。</div>'
+}
 function filter(){
+ const ids=shown().map(s=>s.id),scope=JSON.stringify(ids)
+ if(port&&st.loaded&&!st.busy&&scope!==lastScope){lastScope=scope;send('scope',{ids})}
  const el=document.querySelector('#songs');if(!el)return
  let list=shown()
  document.querySelector('#num').textContent=list.length+' 首'
- el.innerHTML=list.map((s,i)=>'<div class="song '+(s.id===st.id?'selected':'')+'"><button class="grow row" style="text-align:left" data-do="select:'+s.id+'"><span class="num">'+(s.id===st.id?I('audio-lines'):String(i+1).padStart(2,'0'))+'</span><div class="grow"><strong class="clip">'+esc(s.name)+'</strong><small class="clip">'+esc(s.instrument)+(s.id.startsWith('local-')?' · 本地':'')+'</small></div><span class="time">'+clock(s.ms*100/st.speed)+'</span></button>'+(s.id.startsWith('local-')?B('ellipsis','remove:'+s.id,'small','','移除曲谱'):'')+'</div>').join('')||'<div class="hint">'+(st.busy?'正在读取曲库…':onlyStars?'暂无匹配的收藏，点爱心显示全部':'未找到匹配曲谱')+'</div>'
+ el.innerHTML=list.map((s,i)=>'<div class="song '+(s.id===st.id?'selected':'')+'"><button class="grow row" style="text-align:left" data-do="select:'+s.id+'"><span class="num">'+(s.id===st.id?I('audio-lines'):String(i+1).padStart(2,'0'))+'</span><div class="grow"><strong class="clip">'+esc(s.name)+'</strong><small class="clip">'+esc(s.instrument)+(s.id.startsWith('local-')?' · 本地':'')+'</small></div><span class="time">'+clock(s.ms*100/st.speed)+'</span></button>'+queueButton(s)+(s.id.startsWith('local-')?B('ellipsis','remove:'+s.id,'small','','移除曲谱'):'')+'</div>').join('')||'<div class="hint">'+(st.busy?'正在读取曲库…':onlyStars?'暂无匹配的收藏，点爱心显示全部':'未找到匹配曲谱')+'</div>'
+}
+function queueButton(s){
+ const pos=(st.queue||[]).indexOf(s.id)
+ return B(pos<0?'plus':'','queue:'+s.id,'enqueue accent',pos<0?'':String(pos+1),pos<0?'加入下一首':'移出队列')
 }
 function step(dir){
+ if(dir===1){send('next');return}
  const a=shown();if(!a.length)return
  let i=a.findIndex(s=>s.id===st.id)
  send('select',{id:a[i<0?0:(i+a.length+dir)%a.length].id})
@@ -68,6 +93,8 @@ function step(dir){
 app.addEventListener('input',e=>{if(e.target.id==='search'){query=e.target.value;filter()}})
 app.addEventListener('change',e=>{
  if(e.target.type==='range'){send('seek',{n:Number(e.target.value)});e.target.blur()}
+ if(e.target.id==='instrument'){instrumentFilter=e.target.value;scroll=0;render(true);return}
+ if(e.target.id==='mode'){send('mode',{n:+e.target.value});return}
  if(e.target.id==='which'){picked=Number(e.target.value);render()}
 })
 app.addEventListener('click',e=>{
@@ -76,6 +103,7 @@ app.addEventListener('click',e=>{
  if(cmd==='go'){go(arg);return}
  if(cmd==='back'){back();return}
  if(cmd==='menu'){menu=arg||'';render();return}
+ if(cmd==='queue'){send('queue',{id:arg});return}
  if(cmd==='select'||cmd==='remove'){if(cmd==='select'&&arg===st.id)go('player');else send(cmd,{id:arg});return}
  if(cmd==='prev'||cmd==='next'){step(cmd==='next'?1:-1);return}
  if(cmd==='favorites'){onlyStars=!onlyStars;query='';scroll=0;render(true);return}
@@ -103,11 +131,11 @@ function render(fresh=false){
  let html='',bottom=''
  if(page==='library'){
   html='<div class="hero" data-do="go:player"><div class="grow"><div class="kicker">当前曲谱</div><h1 class="clip">'+name+'</h1><small>'+instrument+' &nbsp; · &nbsp; '+dur+(st.speed===100?'':' · '+rate())+'</small></div>'+B('play','go:player','round fill','','打开演奏台')+'</div>'+
-  '<div class="between section"><div><b>曲谱库</b> &nbsp; <small id="num"></small></div>'+'<div class="row">'+B('heart','favorites',onlyStars?'fill':'','','筛选收藏')+B('plus','go:import','','导入')+'</div>'+'</div><div class="row search">'+I('search')+'<input id="search" placeholder="搜索曲名、乐器" value="'+esc(query)+'">'+B('arrow-up-down','reverse','','','倒序')+'</div><div id="songs"></div>'
+  '<div class="between section"><div><b>曲谱库</b> &nbsp; <small id="num"></small></div>'+'<div class="row">'+B('heart','favorites',onlyStars?'fill':'','','筛选收藏')+B('plus','go:import','','导入')+'</div>'+'</div><div class="row search">'+I('search')+'<input id="search" placeholder="搜索曲名、乐器" value="'+esc(query)+'">'+B('arrow-up-down','reverse','','','倒序')+'</div>'+tools(true)+'<div id="songs"></div>'
   bottom='<div class="bar"><img src="'+pic+'"><div class="grow" data-do="go:player"><strong class="clip" style="display:block">'+name+'</strong><small><span data-pos></span> &nbsp; / &nbsp; '+dur+'</small></div>'+playButton('fill')+B('skip-forward','next','fill','','下一首')+B('gamepad-2','go:ready','','','准备演奏')+'</div>'
  }else if(page==='player'){
   html='<div class="between" style="margin:3px 0 16px"><h2>演奏台</h2>'+B('list-music','go:library','accent small','换曲')+'</div><div class="cover"><span>幽鱼琴</span></div><div class="between title"><div class="grow"><h1>'+name+'</h1><span class="low">'+instrument+' &nbsp; · &nbsp; '+esc(s.type.toUpperCase())+'</span></div>'+B('heart','star',st.star?'fill accent':'accent','',st.star?'取消喜欢':'喜欢')+'</div>'+warn+
-  '<input type="range" aria-label="试听进度" min="0" max="'+(st.duration||1)+'" value="'+st.pos+'"><div class="between low"><span data-pos></span><span>'+dur+'</span></div><div class="controls">'+B('skip-back','prev','fill','','上一首')+playButton('round fill')+B('skip-forward','next','fill','','下一首')+'</div><div class="tools">'+B('timer','menu:speed','',rate()+' 倍速')+B('pencil-line','go:edit','','延音编辑')+B('headphones','listen','',st.playing?'试听中':'试听')+'</div>'+B('gamepad-2','go:ready','primary',st.armed?'查看准备状态':'准备游戏演奏')+'<div class="hint">试听仅播放本机合成音</div>'
+  '<input type="range" aria-label="试听进度" min="0" max="'+(st.duration||1)+'" value="'+st.pos+'"><div class="between low"><span data-pos></span><span>'+dur+'</span></div><div class="controls">'+B('skip-back','prev','fill','','上一首')+playButton('round fill')+B('skip-forward','next','fill','','下一首')+'</div>'+tools(false)+'<div class="tools">'+B('timer','menu:speed','',rate()+' 倍速')+B('pencil-line','go:edit','','延音编辑')+B('headphones','listen','',st.playing?'试听中':'试听')+'</div>'+B('gamepad-2','go:ready','primary',st.armed?'查看准备状态':'准备游戏演奏')+'<div class="hint">试听仅播放本机合成音</div>'
  }else if(page==='theme'){
   html=title('主题','为曲谱库和游戏小窗选择配色。')+[1,0].map(i=>'<button class="art '+(i?'j ':'')+(st.jade===!!i?'chosen':'')+'" data-do="skin:'+i+'"><div><h2>'+(i?'晴岚 · 魈':'祁栀')+'</h2><div class="dots">'+(i?['aae3d6','ffe894','30695d']:['f5d7c1','e2d7ff','675991']).map(c=>'<i style="background:#'+c+'"></i>').join('')+'</div></div>'+(st.jade===!!i?'<div class="round">'+I('check')+'</div>':'')+'</button>').join('')+
    caption('个性化')+box(row('image-plus','自定义背景',st.photo?'已启用 · 点击更换':'从相册选择一张图片','photo')+(st.photo?row('rotate-ccw','恢复主题插画','','reset'):'')+row('panel-top-open','游戏小窗跟随主题',st.sync?'当前使用'+(st.jade?'晴岚':'祁栀'):'独立配色','sync',toggle(st.sync))+(!st.sync?row('swatch-book','小窗配色','','hud',st.hud?'晴岚':'祁栀'):''))
@@ -115,7 +143,7 @@ function render(fresh=false){
   html=title('设置')+'<button class="row connected" style="width:100%;text-align:left" data-do="access">'+I('shield-check')+'<div class="grow"><h3>'+(st.connected?'触控服务已连接':'设置无障碍服务')+'</h3><small>仅在原神前台接受播放指令</small></div>'+I('chevron-right')+'</button>'+
    caption('演奏')+box(row('crosshair','琴键校准','横屏 · 21 键','go:help')+row('timer','默认倍速','','menu:speed','<small>'+rate()+'</small>'+I('chevron-right'))+row('hand','切出游戏自动停止','','','<small>始终开启</small>'))+
    caption('曲库与外观')+box(row('folder-open','导入本地曲谱','支持多选 JSON','go:import')+row('palette','主题与小窗','','go:theme','<small>'+(st.jade?'晴岚':'祁栀')+'</small>'+I('chevron-right'))+row('gamepad-2','预览悬浮窗','','go:hud'))+
-   (st.lastPlay?caption('最近一次演奏')+box('<div class="lastplay">'+esc(st.lastPlay)+'</div>'):'')+'<div class="hint">'+esc(st.status)+'</div><div class="hint">YOUYUQIN M &nbsp; · &nbsp; v1.0.1</div>'
+   (st.lastPlay?caption('最近一次演奏')+box('<div class="lastplay">'+esc(st.lastPlay)+'</div>'):'')+'<div class="hint">'+esc(st.status)+'</div><div class="hint">YOUYUQIN M &nbsp; · &nbsp; v1.1.0-test</div>'
  }else if(page==='import'){
   html=title('导入曲谱','支持电脑端曲谱和 BetterGI 弹琴 JSON。')+'<div class="drop">'+I('file-up')+'<h3>从手机中选择曲谱</h3><p>可批量导入 · 单个文件不超过 4 MB</p>'+B('plus','import','primary',st.busy?'正在处理…':'选择文件')+'</div>'+caption('支持格式')+box(row('file-music','MIDI 型 JSON','保留曲谱中的延音标记','',I('check'))+row('music-4','原琴谱','yuanqin · 支持变速与连音','',I('check'))+row('piano','键盘谱','keyboard · 支持和弦与延长线','',I('check')))+'<div class="hint">导入时保存本机副本，重复文件自动跳过。</div>'
  }else if(page==='edit'){
@@ -126,12 +154,12 @@ function render(fresh=false){
  }else if(page==='ready'){
   html=title(st.armed?'已准备':'准备演奏','确认当前曲目和触控状态。')+
   '<div class="cover" style="margin-top:18px;aspect-ratio:2.05"></div><div class="between title"><div class="grow"><h1>'+name+'</h1><span class="low">'+instrument+'  ·  '+dur+'</span></div>'+B('list-music','go:library','accent small','换曲')+'</div>'+warn+
-  (st.touchNotice?'<div class="hint" style="text-align:left">'+esc(st.touchNotice)+'</div>':'')+box(row('timer','演奏倍速','','menu:speed','<b class="accent">'+rate()+'</b>')+row('shield-check','无障碍服务','','access','<span class="status '+(st.connected?'':'off')+'">'+(st.connected?'已连接':'未连接')+'</span>')+row('crosshair','琴键校准','','go:help','<span class="low">查看说明</span>'+I('chevron-right')))+
+  tools(false)+(st.touchNotice?'<div class="hint" style="text-align:left">'+esc(st.touchNotice)+'</div>':'')+box(row('timer','演奏倍速','','menu:speed','<b class="accent">'+rate()+'</b>')+row('shield-check','无障碍服务','','access','<span class="status '+(st.connected?'':'off')+'">'+(st.connected?'已连接':'未连接')+'</span>')+row('crosshair','琴键校准','','go:help','<span class="low">查看说明</span>'+I('chevron-right')))+
   '<div class="connected" style="padding:14px 16px;font-size:13px;margin-bottom:20px">'+(st.armed?'请在 3 分钟内切回原神，打开乐器后再点击悬浮窗中的播放键。':'确认准备后切回原神。请只在乐器界面按播放。')+'</div>'+B('gamepad-2','arm','primary',st.armed?'取消准备':st.connected?'确认准备':'打开无障碍设置')+'<div class="hint">离开游戏时自动停止</div>'
  }else if(page==='hud'){
   html=title('小窗预览','实际浮窗仅在准备后、原神横屏前台显示。')+'<div class="scene"><div class="sample '+((st.sync?st.jade:st.hud)?'green':'')+'"><img src="icon.png"><div class="grow clip">'+name+'</div>'+I('skip-back')+I('play')+I('skip-forward')+I('square')+I('crosshair')+I('shrink')+I('x')+'</div></div>'+box(row('skip-forward','上一首与下一首','换曲后手动播放')+row('move','拖动曲名','移动到不遮挡琴键的位置')+row('shrink','收起控制条','保留播放、暂停和停止操作')+row('palette','独立小窗配色','跟随主题或单独设置','go:theme'))
  }
- app.innerHTML=head+'<div class="scroll '+(page==='library'?'wrap':'page')+'">'+html+'</div>'+bottom+(nested?'':nav)+(menu?'<div class="mask" data-do="menu"></div><aside><h3>演奏倍速</h3><div class="chips">'+rates.map(n=>B('','rate:'+n,n===st.speed?'on':'',n/100+'×')).join('')+'</div></aside>':'')
+ app.innerHTML=head+'<div class="scroll '+(page==='library'?'wrap':'page')+'">'+html+'</div>'+bottom+(nested?'':nav)+(menu?'<div class="mask" data-do="menu"></div><aside>'+(menu==='queue'?queuePane():'<h3>演奏倍速</h3><div class="chips">'+rates.map(n=>B('','rate:'+n,n===st.speed?'on':'',n/100+'×')).join('')+'</div>')+'</aside>':'')
  filter();progress()
  document.querySelector('.scroll').scrollTop=top
  if(focus&&page==='library'){const input=document.getElementById('search');input.focus();input.setSelectionRange(caret,caret)}

@@ -21,6 +21,7 @@ public class Main extends Activity {
  static final String HOME=ORIGIN+"/index.html";
  static final String[] SAMPLES={"letters.json","poly.json","mirror.json","moon.json","star.json","check.json","single.json","sustain.json","repeat.json","chord.json"};
  final ExecutorService worker=Executors.newSingleThreadExecutor();
+ final Playlist playlist=new Playlist();
  final Preview preview=new Preview();
  final List<Song> library=new ArrayList<>();
  SharedPreferences prefs;
@@ -38,6 +39,7 @@ public class Main extends Activity {
  }
  @Override protected void onCreate(Bundle state){
   super.onCreate(state);prefs=getSharedPreferences("library",0);
+  playlist.configure(prefs.getInt("mode",0));
   selected=prefs.getString("id","letters.json");speed=prefs.getInt("speed",100);photoId=prefs.getString("photo","");
   web=new WebView(this);FrameLayout base=new FrameLayout(this);
   base.setFitsSystemWindows(true);base.addView(web,-1,-1);setContentView(base);
@@ -78,7 +80,7 @@ public class Main extends Activity {
  void publish(boolean full){
   if(port==null||isDestroyed())return;
   Theme skin=new Theme(prefs.getAll());
-  JSONObject state=obj("id",selected,"speed",speed,"busy",busy,"loaded",loaded,"problem",problem,"touchNotice",touchNotice,
+  JSONObject state=obj("mode",playlist.mode,"queue",new JSONArray(playlist.pending),"id",selected,"speed",speed,"busy",busy,"loaded",loaded,"problem",problem,"touchNotice",touchNotice,
    "connected",Piano.current!=null,"armed",armed(),"ready",plan!=null,
    "duration",plan==null?0:Arrange.end(plan),"playing",preview.active,"pos",preview.active?preview.position:offset,
    "jade",skin.jade,"sync",skin.sync,"hud",skin.hud,
@@ -110,14 +112,18 @@ public class Main extends Activity {
    edit.apply();String serialized=data.toString();
    runOnUiThread(()->{
     if(isDestroyed()||ticket!=revision)return;
-    loaded=true;busy=false;library.clear();library.addAll(list);jsonList=serialized;
+    loaded=true;busy=false;library.clear();library.addAll(list);
+    playlist.visible.clear();for(Song s:list)playlist.visible.add(s.id);
+    playlist.pending.retainAll(new HashSet<>(playlist.visible));
+    jsonList=serialized;
     Song chosen=library.isEmpty()?null:library.get(0);for(Song item:library)if(item.id.equals(selected))chosen=item;
     if(chosen!=null)select(chosen,true);else publish(true);
    });
   });
  }
  void silence(){preview.stop();offset=0;}
- void select(Song s,boolean full){
+ void select(Song s,boolean full){select(s,full,false);}
+ void select(Song s,boolean full,boolean listen){
   int token=++revision;silence();selected=s.id;current=s;plan=normal=prepared=null;problem=touchNotice="";
   if(armed()&&(!s.id.equals(Piano.current.songId)||speed!=Piano.current.speed))Piano.current.stop("选曲或倍速改变");
   prefs.edit().putString("id",selected).putInt("speed",speed).apply();publish(full);
@@ -128,10 +134,17 @@ public class Main extends Activity {
     ArrayList<Plan.Batch> gestures=Plan.frames(parsed);
     String notice=Plan.touchSummary(parsed,gestures);
     runOnUiThread(()->{if(!isDestroyed()&&token==revision){
-     normal=raw;plan=parsed;prepared=gestures;touchNotice=notice;problem=src.warning?"已略过非琴键":"";publish(false);
+     normal=raw;plan=parsed;prepared=gestures;touchNotice=notice;problem=src.warning?"已略过非琴键":"";
+     if(listen&&foreground){play(true);}publish(false);
     }});
    }catch(Exception e){runOnUiThread(()->{if(token==revision&&!isDestroyed()){problem=error(e);publish(false);}});}
   });
+ }
+ void advance(boolean auto){
+  String id=playlist.next(selected,auto);
+  if(id==null){if(!auto)message("没有下一首");publish(false);return;}
+  if(id.equals(selected)&&plan!=null){silence();play(true);publish(false);return;}
+  for(Song s:library)if(id.equals(s.id)){select(s,false,true);return;}
  }
  void handle(JSONObject msg)throws Exception{
   String cmd=msg.getString("cmd");int n=msg.optInt("n",-1);String id=msg.optString("id");
@@ -147,6 +160,20 @@ public class Main extends Activity {
   }
   if(cmd.equals("cancel")){if(armed())Piano.current.stop("已取消准备");publish(false);return;}
   if(busy){message("正在处理曲库，请稍候");return;}
+  if(cmd.equals("scope")){
+   JSONArray ids=msg.getJSONArray("ids");Set<String> valid=new HashSet<>();
+   for(Song item:library)valid.add(item.id);
+   playlist.visible.clear();
+   for(int i=0;i<ids.length();i++){String key=ids.getString(i);if(valid.remove(key))playlist.visible.add(key);}
+   return;
+  }
+  if(cmd.equals("queue")||cmd.equals("clearQueue")||cmd.equals("mode")){
+   if(cmd.equals("mode")){playlist.configure(n);prefs.edit().putInt("mode",playlist.mode).apply();}
+   if(cmd.equals("clearQueue"))playlist.pending.clear();
+   if(cmd.equals("queue"))for(Song s:library)if(s.id.equals(id)){playlist.toggle(id);break;}
+   publish(false);return;
+  }
+  if(cmd.equals("next")){if(foreground&&!armed()&&id.equals(selected)&&plan!=null)advance(false);else if(armed())message("请先取消准备");return;}
   if(cmd.equals("import")||cmd.equals("photo")){
    boolean image=cmd.equals("photo");startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType(image?"image/*":"*/*")
      .putExtra(Intent.EXTRA_ALLOW_MULTIPLE,!image).addCategory(Intent.CATEGORY_OPENABLE),image?8:7);return;
@@ -169,7 +196,7 @@ public class Main extends Activity {
     boolean again=preview.active;preview.stop();offset=Math.max(0,Math.min(n,Arrange.end(plan)));if(again)play();break;
    case "arm":
     if(!foreground||armed()||Piano.current==null)return;
-    silence();Piano p=Piano.current;p.queue.clear();for(Song item:library)p.queue.add(item.id);p.songId=selected;p.speed=speed;p.arm(current.name,prepared);
+    silence();Piano p=Piano.current;p.playlist=playlist;p.songId=selected;p.speed=speed;p.arm(current.name,prepared);
     message("准备完成，请在 3 分钟内切回原神");break;
    case "notes":notes(n);return;
    case "edit":copy(n,msg.getInt("at"),msg.getInt("ms"),false);return;
@@ -177,7 +204,16 @@ public class Main extends Activity {
   }
   publish(false);
  }
- void play(){if(!foreground)return;if(offset>=Arrange.end(plan))offset=0;preview.start(offset,plan,this,()->{offset=0;publish(false);});}
+ void play(){play(false);}
+ void play(boolean consume){
+  if(!foreground)return;
+  if(offset>=Arrange.end(plan))offset=0;
+  preview.start(offset,plan,this,()->{if(consume){playlist.started(selected);publish(false);}},ok->{
+   offset=0;
+   if(!ok){message("试听输出失败，已停止");publish(false);}
+   else if(foreground&&!busy&&!armed())advance(true);else publish(false);
+  });
+ }
  void notes(int key){
   if(key<0||key>=21)return;
   JSONArray items=new JSONArray();for(Plan.Batch b:normal)for(Plan.Hit h:b.hits)if(h.key==key)items.put(new JSONArray().put(h.at).put(h.until-h.at));
