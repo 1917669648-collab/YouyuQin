@@ -16,6 +16,7 @@ public class Piano extends AccessibilityService {
  SharedPreferences saved;
  boolean armed,playing,visible;
  long deadline,start,maxDelay;
+ long previousCallbackMs=-1;
  int width,height,rotation,index,epoch,completed;
  String title,target,geometry,songId; int speed;
  ArrayList<Plan.Batch> plan;
@@ -222,10 +223,11 @@ public class Piano extends AccessibilityService {
   }
  }
  void begin(){
-  if(inFlight){text.setText("等待松开");return;}maxDelay=0;playing=true;restarted=resumeAt;completed=index=Math.max(0,resumeAt);resumeAt=-1;epoch++;cal.setVisibility(View.GONE);HudIcon.set(play,"暂停",wash);text.setText(title+" · 1 秒");
+  if(inFlight){text.setText("等待松开");return;}maxDelay=0;previousCallbackMs=-1;playing=true;restarted=resumeAt;completed=index=Math.max(0,resumeAt);resumeAt=-1;epoch++;cal.setVisibility(View.GONE);HudIcon.set(play,"暂停",wash);text.setText(title+" · 1 秒");
   start=SystemClock.uptimeMillis()+1000-(restarted>=0?plan.get(index).at:0);schedule();
  }
- void remember(String reason){
+ void remember(String reason){remember(reason,"");}
+ void remember(String reason,String details){
   if(saved==null||plan==null||plan.isEmpty())return;
   int i=Math.min(index,plan.size()-1);
   Plan.Batch b=plan.get(i);
@@ -234,10 +236,11 @@ public class Piano extends AccessibilityService {
   int ms=index==plan.size()?b.end:b.at;
   String summary=String.format(Locale.ROOT,"%s · %.2f× · %s\n已完成 %d/%d 组 · 计划位置 %02d:%02d.%03d · %s",
     title,speed/100.0,reason,completed,plan.size(),ms/60000,ms/1000%60,ms%1000,keys);
-  saved.edit().putString("lastPlay",summary).apply();
+  saved.edit().putString("lastPlay",summary+details).apply();
  }
- void finishPlay(String s){
-  remember(s);
+ void finishPlay(String s){finishPlay(s,"");}
+ void finishPlay(String s,String details){
+  remember(s,details);
   release(held);playing=false;epoch++;extend();cal.setVisibility(compact?View.GONE:View.VISIBLE);resumeAt=-1;HudIcon.set(play,"播放",wash);text.setText(s+" "+completed+"/"+plan.size());log(title+" · "+s+" · 系统完成 "+completed+"/"+plan.size()+" 组 · 最迟发起 +"+maxDelay+" ms");
  }
  void schedule(){
@@ -262,21 +265,27 @@ public class Piano extends AccessibilityService {
   map.clear();
  }
  void send(Plan.Batch b,int ticket){
+  long entered=SystemClock.uptimeMillis();
   if(!safe()){stop("前台已变化，停止发送");return;}
-  long delay=SystemClock.uptimeMillis()-start-b.at;
-  maxDelay=Math.max(delay,maxDelay);if(delay>180){finishPlay("调度超时");return;}
+  long checked=SystemClock.uptimeMillis();
+  long delay=checked-start-b.at;
+  maxDelay=Math.max(delay,maxDelay);if(delay>180){
+   finishPlay("调度超时",Plan.delayReport(index,entered-start-b.at,checked-entered,previousCallbackMs));
+   return;
+  }
   try{
    GestureDescription.Builder g=new GestureDescription.Builder();
    if(b.hits.size()>GestureDescription.getMaxStrokeCount()){finishPlay("触点过多");return;}
    Map<Integer,Pointer> next=new HashMap<>();
+   boolean joining=!held.isEmpty()&&b.hits.size()>held.size();
+   long untilNext=index+1<plan.size()?plan.get(index+1).at-b.at:-1;
    int[] loc=new int[2];panel.getLocationOnScreen(loc);
    for(Plan.Hit h:b.hits){
     float x=Plan.coord(points,h.key,0),y=Plan.coord(points,h.key,1);
     if(y<loc[1]+panel.getHeight()+d(5)){finishPlay("请重新校准");return;}
     boolean more=h.until>b.end;
     long original=Math.min(h.until,b.end)-b.at;
-    long duration=Math.max(Math.min(12,original),original-delay);
-    if(index+1<plan.size())duration=Math.min(duration,Math.max(1,plan.get(index+1).at-b.at-18-delay));
+    long duration=Plan.strokeEnd(original,delay,untilNext,joining);
     Pointer prev=held.get(h.key);
     if(index!=restarted&&(h.at<b.at)!=(prev!=null)){finishPlay("续按异常");return;}
     Path path=new Path();path.moveTo(x,y);
@@ -288,10 +297,12 @@ public class Piano extends AccessibilityService {
    }
    if(index%3==0)text.setText((title.equals("一键连测")?(index<3?"定位":index<6?"和弦":index<9?"延音":"重弹"):title)+" "+(index+1)+"/"+plan.size());
    if(!safe()){stop("前台改变，取消触控");return;}
+   final long sentAt=SystemClock.uptimeMillis();
    if(!dispatchGesture(g.build(),new GestureResultCallback(){
     @Override public void onCompleted(GestureDescription desc){
      inFlight=false;
      if(epoch!=ticket||!playing){release(next);return;}
+     previousCallbackMs=SystemClock.uptimeMillis()-sentAt;
      held=next;completed=++index;schedule();
     }
     @Override public void onCancelled(GestureDescription desc){

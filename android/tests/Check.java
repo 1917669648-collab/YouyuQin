@@ -57,6 +57,29 @@ public class Check {
   ok(Plan.startOffset(false,false)==0);
   ok(Plan.startOffset(true,true)==0);
   ok(Plan.startOffset(false,true)==1);
+  // An old note ends 15 ms after a new bass note/chord. The 18 ms
+  // callback margin used to put UP and the new DOWN both at t=1.
+  for(String bass:new String[]{"V","CBM"}){
+   String fixture="DW0|D"+bass+"228|UW12|DE0|UE240|U"+bass+"240";
+   for(int rate:new int[]{50,75,100,125,150}){
+    ArrayList<Plan.Batch> frames=Plan.frames(Plan.parse(fixture,100,480,rate));
+    Plan.Batch handoff=frames.get(1);
+    ok(handoff.hits.size()==1+bass.length());
+    ok(handoff.hits.get(0).until==frames.get(2).at);
+    int gap=frames.get(2).at-handoff.at;
+    ok(rate!=100||gap==15);
+    for(int lag:new int[]{0,1,9,18,45,180}){
+     long up=Plan.strokeEnd(gap,lag,gap,true);
+     ok(up>Plan.startOffset(false,true));
+     ok(up==Math.max(2,gap-18-lag));
+    }
+   }
+  }
+  ok(Plan.strokeEnd(300,0,300,true)==282);
+  ok(Plan.strokeEnd(15,0,15,false)==1);
+  ok(Plan.strokeEnd(300,20,-1,false)==280);
+  ok(Plan.delayReport(7,175,7,210).contains("第 8 组迟到 182 ms"));
+  ok(!Plan.delayReport(0,181,0,-1).contains("上组"));
   // First continuation with a new finger in 8 Letters (V held, E starts).
   a=Plan.frames(Plan.read("DW0|UW420|DVW60|UW80|DE40|UE80|UV240",89,480));
   ok(a.get(3).at==843&&a.get(3).hits.size()==2);
