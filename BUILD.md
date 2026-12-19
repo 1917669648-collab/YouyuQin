@@ -26,7 +26,7 @@ Pop-Location
 ./android/build.ps1
 ```
 
-测试覆盖谱面转换、时间轴、延音、多指衔接，并读取 tests/letters-android14.csv 回放既有模拟器记录。它不会启动手机或游戏。
+测试包括 50,000 次固定随机种子的队列操作，覆盖谱面转换、时间轴、延音、多指衔接，并读取 tests/letters-android14.csv 回放既有模拟器记录。它不会启动手机或游戏。
 
 APK 在 android/out 下。首次构建会在当前用户的 LocalAppData 下创建 YouyuQinM-TestSigning 签名目录。密钥和本机保护的密码仅供本地使用，请勿提交。自编译签名与发布版不同，无法直接覆盖安装发布版。
 

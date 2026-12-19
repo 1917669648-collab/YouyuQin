@@ -4,13 +4,26 @@
 
 | 版本 | 下载 | 开始使用 |
 | --- | --- | --- |
-| Windows x64 · 0.7.4 | [便携版 ZIP，含 159 份曲谱](https://github.com/1917669648-collab/YouyuQin/releases/download/pc-0.7.4-mobile-1.0.1/YouyuQin-0.7.4-Windows-x64.zip) | 完整解压，运行 YouyuQin.exe |
-| Android 8.0+ · 幽鱼琴 M 1.0.1 | [签名 APK](https://github.com/1917669648-collab/YouyuQin/releases/download/pc-0.7.4-mobile-1.0.1/YouyuQinM-v1.0.1.apk) | 安装后先试听，游戏触控需要无障碍服务 |
-| 曲库 | [单独下载 159 份曲谱](https://github.com/1917669648-collab/YouyuQin/releases/download/pc-0.7.4-mobile-1.0.1/YouyuQin-Scores.zip) | [按曲名和作者查找](scores/README.md) |
+| Windows x64 · 0.8.0 | [便携版 ZIP，含 159 份曲谱](https://github.com/1917669648-collab/YouyuQin/releases/download/pc-0.8.0/YouyuQin-0.8.0-Windows-x64.zip) | 完整解压，运行 YouyuQin.exe |
+| Android 8.0+ · 幽鱼琴 M 1.1.0-test **测试版** | [下载签名 APK](https://github.com/1917669648-collab/YouyuQin/releases/download/mobile-1.1.0-test/YouyuQinM-v1.1.0-test.apk) | 支持待播队列和连续演奏，升级前请备份曲谱 |
+| Android 8.0+ · 幽鱼琴 M 1.0.1 稳定版 | [签名 APK](https://github.com/1917669648-collab/YouyuQin/releases/download/pc-0.7.4-mobile-1.0.1/YouyuQinM-v1.0.1.apk) | 安装后先试听，游戏触控需要无障碍服务 |
+| 曲库 | [单独下载 159 份曲谱](https://github.com/1917669648-collab/YouyuQin/releases/download/pc-0.8.0/YouyuQin-Scores.zip) | [按曲名和作者查找](scores/README.md) |
 
 [JSON 制谱教程](#怎样制作-json-曲谱) · [Dot 制谱提示词 V3.0](DOT.md) · [使用说明](GUIDE.md) · [源码构建与测试](BUILD.md) · [发布记录及 SHA-256](https://github.com/1917669648-collab/YouyuQin/releases) · [反馈问题](https://github.com/1917669648-collab/YouyuQin/issues)
 
-> **Android 1.0.2-test 预发布**　针对密集和弦交接卡顿提供测试包和延迟诊断。模拟器已完成两份全曲验证，vivo S19 游戏内复测待确认。安装前请备份，覆盖后可能无法直接降级。[测试包](https://github.com/1917669648-collab/YouyuQin/releases/tag/mobile-1.0.2-test) · [复测方法和两份对照谱](docs/mobile-1.0.2-test/)
+## 筛选乐器，排好下一首
+
+Windows 0.8.0 和幽鱼琴 M 1.1.0-test 共用四种播放模式。先选「全部乐器」筛出手上的琴，再点曲目右侧的 **＋** 排歌。默认弹完一首就停，想连续演奏可选顺序播放、列表循环或单曲循环。
+
+| 操作 | Windows 0.8.0 | Android 1.1.0-test |
+| --- | --- | --- |
+| 试听下一首 | 主窗口按 K 或点「下一首」 | 点曲库底栏或演奏台的下一首 |
+| 游戏里切歌 | 打开乐器界面后按 K，设置中可改键或关闭 | 点悬浮条的下一首，收起后仍可用 |
+| 修改队列 | 点编号移除，或点「清空」 | 点「待播」查看、移除或清空 |
+
+手动排队优先于筛选和循环。切歌不会替你更换游戏乐器。详见[播放规则和一分钟试弹](GUIDE.md)。
+
+> **测试范围**　Windows 已验证窗口操作和试听。手机测试版保留 1.0.2 的触控调度改进，已在 Android 14 模拟器验证试听，并在独立测试页检查悬浮条和触控。两端新版均未完成原神实测，vivo S19 仍待复测。[调度超时对照谱](docs/mobile-1.0.2-test/)
 
 ## 致敬 BetterGI
 

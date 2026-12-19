@@ -6,7 +6,7 @@
 
 ## 程序
 
-Copyright © 2026 1917669648-collab。本项目自有程序代码以 GNU GPL 第 3 版发布（GPL-3.0-only），详见 LICENSE。发布对应源代码及构建说明见 https://github.com/1917669648-collab/YouyuQin/tree/mobile-1.0.2-test 。程序按现状提供，不提供担保。
+Copyright © 2026 1917669648-collab。本项目自有程序代码以 GNU GPL 第 3 版发布（GPL-3.0-only），详见 LICENSE。发布对应源代码及构建说明见 https://github.com/1917669648-collab/YouyuQin/tree/mobile-1.1.0-test 。程序按现状提供，不提供担保。
 
 Android 界面使用 Lucide 图标，保留的 ISC 和 MIT 许可见 android/assets/ui/Lucide-LICENSE.txt。
 
