@@ -8,7 +8,9 @@
 | Android 8.0+ · 幽鱼琴 M 1.0.1 | [签名 APK](https://github.com/1917669648-collab/YouyuQin/releases/download/pc-0.7.4-mobile-1.0.1/YouyuQinM-v1.0.1.apk) | 安装后先试听，游戏触控需要无障碍服务 |
 | 曲库 | [单独下载 159 份曲谱](https://github.com/1917669648-collab/YouyuQin/releases/download/pc-0.7.4-mobile-1.0.1/YouyuQin-Scores.zip) | [按曲名和作者查找](scores/README.md) |
 
-[JSON 制谱教程](#怎样制作-json-曲谱) · [Dot 提示词](DOT.md) · [使用说明](GUIDE.md) · [源码构建与测试](BUILD.md) · [发布记录及 SHA-256](https://github.com/1917669648-collab/YouyuQin/releases) · [反馈问题](https://github.com/1917669648-collab/YouyuQin/issues)
+[JSON 制谱教程](#怎样制作-json-曲谱) · [Dot 制谱提示词 V3.0](DOT.md) · [使用说明](GUIDE.md) · [源码构建与测试](BUILD.md) · [发布记录及 SHA-256](https://github.com/1917669648-collab/YouyuQin/releases) · [反馈问题](https://github.com/1917669648-collab/YouyuQin/issues)
+
+> **Android 1.0.2-test 预发布**　针对密集和弦交接卡顿提供测试包和延迟诊断。模拟器已完成两份全曲验证，vivo S19 游戏内复测待确认。安装前请备份，覆盖后可能无法直接降级。[测试包](https://github.com/1917669648-collab/YouyuQin/releases/tag/mobile-1.0.2-test) · [复测方法和两份对照谱](docs/mobile-1.0.2-test/)
 
 ## 致敬 BetterGI
 
@@ -113,6 +115,8 @@ python 示例/compose.py
 2. 单文件控制在 4 MB 内。手机还要检查 2 小时时间轴、15 万条事件上限、同时触点和连续触点。重点听长音叠加快速伴奏的位置。
 3. 在 0.50×、0.75×、1.00×、1.25×、1.50× 核对主旋律起点和结尾。若手机显示提前松开，按提示回查伴奏，保留电脑原谱。
 4. 分别记录解析、试听和游戏实测。注明设备、乐器、倍速与未测试项。使用同一首曲子的两版时，在文件名和 JSON 的 name 中都标注版本。
+
+**手机谱的短交接检查**　如果新音按下后 1–25 ms 内另一个旧音松开，先判断旧音是否需要保留。比如 W 在 1815 ms 松开，V 和 E 分别在 1800、1815 ms 起音。若 W 尾音不重要，可以仅将 W 松开移到 1800 ms，原有两次起音照旧。真正的琶音不必合并。详见 [Dot V3.0 示例与五档检查步骤](DOT.md)。
 
 [复制给 ChatGPT Dot 的制谱提示词](DOT.md) · [如何运行项目测试](BUILD.md)
 
