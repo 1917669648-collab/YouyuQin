@@ -3,6 +3,26 @@ import java.io.*;
 import java.util.*;
 import java.nio.file.*;
 class Corpus{
+ static int probes;
+ static void verifyPositions(ArrayList<Plan.Batch> song){
+  ArrayList<Plan.Batch> frames=Plan.frames(song),notes=Plan.touchNotes(song);
+  Random rng=new Random(12);
+  for(int n=0;n<100;n++){
+   int ms=rng.nextInt(frames.get(frames.size()-1).end);
+   Plan.Cursor c=new Plan.Cursor(frames,ms);
+   int expected=0,next=Integer.MAX_VALUE;
+   for(Plan.Batch b:notes){
+    if(b.at>ms){next=b.at;break;}
+    for(Plan.Hit h:b.hits)if(h.until>ms)expected|=1<<h.key;
+   }
+   if(c.first==null||c.first.at!=(expected==0?next:ms))throw new AssertionError("unexpected start at "+ms);
+   if(expected!=0){
+    int actual=0;for(Plan.Hit h:c.first.hits)actual|=1<<h.key;
+    if(actual!=expected)throw new AssertionError("unexpected keys at "+ms);
+   }
+   probes++;
+  }
+ }
  public static void main(String[] args)throws Exception{
  int pass=0,exact=0,on=0,off=0,warn=0,total=0,shorts=0;
  for(File f:new File(args[0]).listFiles())if(f.getName().endsWith(".case")){
@@ -15,7 +35,7 @@ class Corpus{
    if(n.warning||notes.contains("K"))warn++;
    for(int speed:new int[]{50,75,100,125,150}){
     ArrayList<Plan.Batch> song=Plan.parse(notes,midi?Double.parseDouble(data[1]):60,midi?Double.parseDouble(data[2]):10000,speed);
-    Plan.frames(song);Chains.check(song,false);
+    verifyPositions(song);Chains.check(song,false);
    }
    int[] indices=new int[21];List<List<Plan.Hit>> actual=new ArrayList<>();for(int j=0;j<21;j++)actual.add(new ArrayList<>());
    int count=0;
@@ -34,6 +54,7 @@ class Corpus{
    pass++;
   }catch(Exception e){System.out.println(f.getName()+" "+e);}
  }
+ System.out.println("Seek probes "+probes);
  System.out.printf("Files %d pass %d onsetMatch %d onsets %d releaseDifferences %d warnings %d short %d%n",total,pass,exact,on,off,warn,shorts);
  }
 }
