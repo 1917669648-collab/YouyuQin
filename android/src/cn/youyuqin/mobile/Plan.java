@@ -155,6 +155,25 @@ final class Plan {
   }
   return result;
  }
+ // Start in a rest, exactly on a chord, or partway through a held note.
+ // Frames without any changes may be absent for long sustains.
+ static final class Cursor {
+  final int index;
+  final Batch first;
+  Cursor(List<Batch> frames,int ms){
+   int lo=0,hi=frames.size();
+   while(lo<hi){int mid=(lo+hi)>>>1;if(frames.get(mid).at<ms)lo=mid+1;else hi=mid;}
+   if(lo>0&&(lo==frames.size()||frames.get(lo).at!=ms)){
+    Batch partial=new Batch(ms);
+    int limit=Math.min(ms+450,lo==frames.size()?Integer.MAX_VALUE:frames.get(lo).at);
+    for(Hit h:frames.get(lo-1).hits)if(h.until>ms){
+     partial.hits.add(h);partial.end=Math.max(partial.end,Math.min(limit,h.until));
+    }
+    if(!partial.hits.isEmpty()){index=lo-1;first=partial;return;}
+   }
+   index=lo;first=lo==frames.size()?null:frames.get(lo);
+  }
+ }
  static String touchSummary(ArrayList<Batch> notes,ArrayList<Batch> frames){
   int i=0,changed=0,max=0;
   for(Batch b:frames){

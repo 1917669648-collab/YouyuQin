@@ -21,7 +21,12 @@ public class Piano extends AccessibilityService {
  String title,target,geometry,songId; int speed;
  ArrayList<Plan.Batch> plan;
  float[] points;
- LinearLayout panel;
+ LinearLayout panel,controls,timeline;
+ SeekBar scrub;
+ TextView elapsed;
+ boolean dragging;
+ Plan.Batch initial;
+ int duration,origin,sessionSize;
  TextView text,play,cal;
  Board board; int wash,accent;ImageView logo;
  int d(int n){return Main.dp(this,n);}
@@ -31,7 +36,7 @@ public class Piano extends AccessibilityService {
  }
  void log(String s){saved.edit().putString("status",s).apply();}
  void arm(String name,ArrayList<Plan.Batch> notes){
-  stop("等待原神前台");releaseFailed=false;title=name;plan=notes;armed=true;completed=0;
+  stop("等待原神前台");releaseFailed=false;title=name;plan=notes;duration=notes.get(notes.size()-1).end;armed=true;completed=0;
   extend();ui.post(check);
  }
  void extend(){deadline=SystemClock.elapsedRealtime()+180000;}
@@ -39,7 +44,7 @@ public class Piano extends AccessibilityService {
  void stop(String reason){
   if(playing)remember(reason);
   loading=false;consumeNext=false;resumeAt=restarted=-1;release(held);armed=false;playing=false;visible=false;epoch++;ui.removeCallbacksAndMessages(null);
-  remove(board);remove(panel);board=null;panel=null;target=null;points=null;
+  dragging=false;scrub=null;initial=null;remove(board);remove(panel);board=null;panel=null;target=null;points=null;
   if(saved!=null)log(reason);
  }
  @Override public void onInterrupt(){stop("服务中断");}
@@ -75,6 +80,7 @@ public class Piano extends AccessibilityService {
   try{
    if(!playing&&SystemClock.elapsedRealtime()>deadline){stop("等待超时，请重新准备");return;}
    if(visible){
+    if(playing&&!dragging)displayTime(Math.max(origin,(int)(SystemClock.uptimeMillis()-start)));
     if(!safe()){stop("离开游戏或窗口变化，已停 · 完成 "+completed+" 组");return;}
    }else{
     String p=foreground();
@@ -94,7 +100,7 @@ public class Piano extends AccessibilityService {
  }
  TextView chip(String s,int color,View.OnClickListener action){
   TextView v=new TextView(this);v.setText(s);v.setTextSize(14);v.setTextColor(color);v.setGravity(Gravity.CENTER);
-  v.setPadding(d(11),0,d(11),0);if(action!=null)v.setOnClickListener(action);panel.addView(v,-2,d(44));return v;
+  v.setPadding(d(11),0,d(11),0);if(action!=null)v.setOnClickListener(action);controls.addView(v,-2,d(44));return v;
  }
  WindowManager.LayoutParams placement;
  Playlist playlist;
@@ -107,22 +113,22 @@ public class Piano extends AccessibilityService {
   HudIcon.set(v,name,accent);return v;
  }
  void togglePlay(){
-  if(loading||!safe())return;
+  if(loading||dragging||!safe())return;
   if(points==null){if(compact)fold();calibrate();return;}
   if(playing){
-   int next=Math.min(plan.size(),index+(inFlight?1:0));
+   int next=Math.max(origin,(int)(SystemClock.uptimeMillis()-start));
    finishPlay("已暂停");
-   if(next<plan.size()){resumeAt=next;HudIcon.set(play,"继续",wash);}
+   position(next);
   }else begin();
  }
  void changeSong(int delta,boolean auto){
-  if(loading||!safe())return;
+  if(loading||dragging||!safe())return;
   boolean next=delta>0;
   String id=next?playlist.next(songId,auto):playlist.previous(songId);
   if(id==null){if(!auto&&!playing)text.setText("没有可切换的曲谱");return;}
   if(next&&points==null){if(compact)fold();calibrate();return;}
-  if(playing||resumeAt>=0)finishPlay("已停止");
-  int stamp=++epoch;loading=true;extend();text.setText("切换中…");
+  if(playing)finishPlay("已停止");else if(resumeAt>=0){position(0);text.setText(title);}
+  int stamp=++epoch;loading=true;scrub.setEnabled(false);extend();text.setText("切换中…");
   long limit=SystemClock.uptimeMillis()+4000;
   if(id.equals(songId)){switchReady(stamp,id,title,plan,next,limit);return;}
   final int rate=speed;
@@ -130,7 +136,7 @@ public class Piano extends AccessibilityService {
    try{
     Song s=Song.open(this,id);ArrayList<Plan.Batch> frames=Plan.frames(s.score(rate));
     ui.post(()->switchReady(stamp,id,s.name,frames,next,limit));
-   }catch(Exception e){ui.post(()->{if(stamp==epoch){loading=false;text.setText("切换失败 · "+title);}});}
+   }catch(Exception e){ui.post(()->{if(stamp==epoch){loading=false;scrub.setEnabled(true);text.setText("切换失败 · "+title);}});}
   },"read-next").start();
  }
  void switchReady(int stamp,String id,String name,ArrayList<Plan.Batch> frames,boolean next,long limit){
@@ -140,23 +146,24 @@ public class Piano extends AccessibilityService {
   if(inFlight||releasing>0){
    ui.postDelayed(()->switchReady(stamp,id,name,frames,next,limit),30);return;
   }
-  loading=false;title=name;songId=id;plan=frames;completed=index=0;
+  loading=false;scrub.setEnabled(true);title=name;songId=id;plan=frames;completed=index=0;duration=frames.get(frames.size()-1).end;position(0);
   getSharedPreferences("library",0).edit().putString("id",id).apply();
   text.setText(title);
   if(next){begin();consumeNext=playing;}
  }
  void haltPlayback(){
-  if(loading){epoch++;loading=false;text.setText("已停止");return;}
-  if(playing||resumeAt>=0)finishPlay("已停止");
+  if(loading){epoch++;loading=false;scrub.setEnabled(true);text.setText("已停止");return;}
+  if(playing)finishPlay("已停止");else if(resumeAt>=0){position(0);text.setText(title);}
  }
  TextView fold;
  boolean compact;
  void fold(){
   compact=!compact;
-  for(int i=0;i<panel.getChildCount();i++){
-   View v=panel.getChildAt(i);
+  for(int i=0;i<controls.getChildCount();i++){
+   View v=controls.getChildAt(i);
    v.setVisibility(v==logo||v==fold||v==halt||v==forward||v==play||!compact?View.VISIBLE:View.GONE);
   }
+  timeline.setVisibility(compact?View.GONE:View.VISIBLE);
   HudIcon.set(fold,compact?"展开":"收起",accent);
  }
  void draggable(){
@@ -178,20 +185,63 @@ public class Piano extends AccessibilityService {
    }
   });
  }
+ void position(int ms){
+  resumeAt=Math.max(0,Math.min(ms,duration-1));
+  if(scrub!=null){
+   displayTime(resumeAt);extend();
+   if(resumeAt>0)HudIcon.set(play,"继续",wash);
+   else HudIcon.set(play,"播放",wash);
+  }
+ }
+ String time(int ms){return String.format(Locale.ROOT,"%02d:%02d",ms/60000,ms/1000%60);}
+ void displayTime(int ms){
+  if(scrub==null)return;
+  ms=Math.max(0,Math.min(duration,ms));
+  if(scrub.getMax()!=duration)scrub.setMax(duration);
+  if(!dragging)scrub.setProgress(ms);
+  String label=duration<60000?String.format(Locale.ROOT,"%.1f / %.1f s",ms/1000.0,duration/1000.0):time(ms)+" / "+time(duration);
+  if(!label.contentEquals(elapsed.getText()))elapsed.setText(label);
+ }
+ void addTimeline(){
+  timeline=new LinearLayout(this);timeline.setGravity(Gravity.CENTER_VERTICAL);
+  panel.addView(timeline,-1,d(34));
+  scrub=new SeekBar(this);scrub.setContentDescription("演奏进度");
+  scrub.setThumbTintList(android.content.res.ColorStateList.valueOf(accent));
+  scrub.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));
+  timeline.addView(scrub,new LinearLayout.LayoutParams(0,-1,1));
+  elapsed=new TextView(this);elapsed.setTextSize(12);elapsed.setTextColor(0xffffffff);
+  timeline.addView(elapsed,d(104),-2);
+  position(Math.max(0,resumeAt));
+  scrub.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+   public void onStartTrackingTouch(SeekBar bar){
+    if(loading||dragging||!safe())return;
+    dragging=true;extend();if(playing)finishPlay("定位暂停");
+   }
+   public void onProgressChanged(SeekBar bar,int ms,boolean user){
+    if(user&&dragging){extend();displayTime(ms);}
+   }
+   public void onStopTrackingTouch(SeekBar bar){
+    if(!dragging)return;dragging=false;
+    if(loading||!safe())return;
+    position(bar.getProgress());text.setText(points==null?"先校准":"已定位 · 点播放");
+   }
+  });
+ }
  void showPanel(){
-  panel=new LinearLayout(this);panel.setPadding(d(5),0,d(5),0);
+  panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
+  controls=new LinearLayout(this);controls.setGravity(Gravity.CENTER_VERTICAL);panel.addView(controls,-2,-2);panel.setPadding(d(5),0,d(5),0);
   SharedPreferences theme=getSharedPreferences("library",0);
   boolean green=new Theme(theme.getAll()).overlayJade();
   wash=green?0xd6113d39:0xd6292341;accent=green?0xffb6f6e2:0xffe0dbff;
   panel.setGravity(Gravity.CENTER_VERTICAL);panel.setBackground(Main.bg(this,wash,18));
-  logo=new ImageView(this);logo.setImageResource(R.drawable.icon);logo.setPadding(d(4),d(2),0,d(2));panel.addView(logo,d(34),d(34));text=chip(title,0xffffffff,null);
+  logo=new ImageView(this);logo.setImageResource(R.drawable.icon);logo.setPadding(d(4),d(2),0,d(2));controls.addView(logo,d(34),d(34));text=chip(title,0xffffffff,null);
   action("上一首",v->changeSong(-1,false));
   play=action("播放",v->togglePlay());play.setBackground(Main.bg(this,accent,13));HudIcon.set(play,"播放",wash);
   forward=action("下一首",v->changeSong(1,false));
   halt=action("停止",v->haltPlayback());
   cal=action("校准",v->{if(!playing&&!loading&&safe())calibrate();});
   fold=action("收起",v->fold());action("关闭",v->stop("已关闭 · 完成 "+completed+" 组"));
-  compact=false;draggable();float[] a=new float[8];for(int j=0;j<8;j++)a[j]=saved.getFloat(geometry+"_"+j,-1);
+  compact=false;draggable();addTimeline();float[] a=new float[8];for(int j=0;j<8;j++)a[j]=saved.getFloat(geometry+"_"+j,-1);
   points=Plan.valid(a,width,height)?a:null;
   if(points==null)text.setText("先校准");
   placement=params(false);wm.addView(panel,placement);visible=true;
@@ -242,29 +292,34 @@ public class Piano extends AccessibilityService {
  }
  void begin(){
   if(releaseFailed){stop("松开失败，请重新准备");return;}
-  if(inFlight||releasing>0){text.setText("等待松开");return;}maxDelay=0;previousCallbackMs=-1;playing=true;restarted=resumeAt;completed=index=Math.max(0,resumeAt);resumeAt=-1;epoch++;cal.setEnabled(false);cal.setAlpha(.35f);HudIcon.set(play,"暂停",wash);text.setText(title+" · 1 秒");
-  start=SystemClock.uptimeMillis()+1000-(restarted>=0?plan.get(index).at:0);schedule();
+  if(inFlight||releasing>0){text.setText("等待松开");return;}maxDelay=0;previousCallbackMs=-1;origin=Math.max(0,resumeAt);
+  Plan.Cursor cursor=new Plan.Cursor(plan,origin);
+  if(cursor.first==null){position(0);return;}
+  initial=cursor.first;restarted=index=cursor.index;completed=0;sessionSize=plan.size()-index;
+  playing=true;resumeAt=-1;epoch++;cal.setEnabled(false);cal.setAlpha(.35f);HudIcon.set(play,"暂停",wash);text.setText(title+" · 1 秒");
+  start=SystemClock.uptimeMillis()+1000-origin;schedule();
  }
  void remember(String reason){remember(reason,"");}
  void remember(String reason,String details){
   if(saved==null||plan==null||plan.isEmpty())return;
   int i=Math.min(index,plan.size()-1);
-  Plan.Batch b=plan.get(i);
+  Plan.Batch b=index==restarted&&initial!=null?initial:plan.get(i);
   StringBuilder keys=new StringBuilder();
   for(Plan.Hit h:b.hits)keys.append(Plan.KEYS.charAt(h.key));
   int ms=index==plan.size()?b.end:b.at;
   String summary=String.format(Locale.ROOT,"%s · %.2f× · %s\n已完成 %d/%d 组 · 计划位置 %02d:%02d.%03d · %s",
-    title,speed/100.0,reason,completed,plan.size(),ms/60000,ms/1000%60,ms%1000,keys);
+    title,speed/100.0,reason,completed,sessionSize,ms/60000,ms/1000%60,ms%1000,keys);
   saved.edit().putString("lastPlay",summary+details).apply();
  }
  void finishPlay(String s){finishPlay(s,"");}
  void finishPlay(String s,String details){
   remember(s,details);
-  consumeNext=false;release(held);playing=false;epoch++;extend();cal.setEnabled(true);cal.setAlpha(1f);resumeAt=-1;HudIcon.set(play,"播放",wash);text.setText(s+" "+completed+"/"+plan.size());log(title+" · "+s+" · 系统完成 "+completed+"/"+plan.size()+" 组 · 最迟发起 +"+maxDelay+" ms");
+  if(!dragging)displayTime(s.equals("完成")?duration:0);
+  consumeNext=false;release(held);playing=false;epoch++;extend();cal.setEnabled(true);cal.setAlpha(1f);resumeAt=-1;HudIcon.set(play,"播放",wash);text.setText(s+" "+completed+"/"+sessionSize);log(title+" · "+s+" · 系统完成 "+completed+"/"+sessionSize+" 组 · 最迟发起 +"+maxDelay+" ms");
  }
  void schedule(){
   if(index==plan.size()){finishPlay("完成");changeSong(1,true);return;}
-  final int ticket=epoch;Plan.Batch b=plan.get(index);
+  final int ticket=epoch;Plan.Batch b=index==restarted?initial:plan.get(index);
   ui.postAtTime(()->{if(ticket==epoch&&playing)send(b,ticket);},start+b.at);
  }
  // Keep only handles to pointers actually acknowledged by Android.
@@ -327,7 +382,7 @@ public class Piano extends AccessibilityService {
      if(epoch!=ticket||!playing){release(next);return;}
      if(consumeNext){playlist.started(songId);consumeNext=false;}
      previousCallbackMs=SystemClock.uptimeMillis()-sentAt;
-     held=next;completed=++index;schedule();
+     held=next;completed++;index++;schedule();
     }
     @Override public void onCancelled(GestureDescription desc){
      inFlight=false;
@@ -335,7 +390,7 @@ public class Piano extends AccessibilityService {
     }
    },new Handler(Looper.getMainLooper()))){finishPlay("发送失败");return;}
    held.clear();inFlight=true;
-   ui.postDelayed(()->{if(epoch==ticket&&playing&&index<plan.size()&&plan.get(index)==b){finishPlay("回调超时");release(next);}},b.end-b.at+1200);
+   ui.postDelayed(()->{if(epoch==ticket&&playing&&index<plan.size()&&(index==restarted?initial:plan.get(index))==b){finishPlay("回调超时");release(next);}},b.end-b.at+1200);
   }catch(RuntimeException e){finishPlay("触控异常");}
  }
 }

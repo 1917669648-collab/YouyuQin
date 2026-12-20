@@ -32,6 +32,7 @@ public class Main extends Activity {
  String touchNotice="";
  int speed,revision,offset;
  boolean busy,foreground,loaded;
+ String transferStatus="";
  String selected,problem="",status="",jsonList="[]",photoId;
  byte[] pending;
  static JSONObject obj(Object... args){
@@ -49,7 +50,7 @@ public class Main extends Activity {
    @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest req){
     Uri u=req.getUrl();String path=u.getPath();
     if("https".equals(u.getScheme())&&"appassets.androidplatform.net".equals(u.getAuthority())&&path!=null)try{
-     if(path.equals("/cover.png"))return new WebResourceResponse("image/png",null,new FileInputStream(new File(getFilesDir(),"cover.png")));
+     if(path.equals("/cover.png"))return new WebResourceResponse("image/png",null,new FileInputStream(Backup.cover(Main.this)));
      if(path.matches("/(index[.]html|ui[.]css|app[.]js|icons[.]js|icon[.]png|qizhi[.]webp|xiao[.]webp)")){
       String mime=path.endsWith(".html")?"text/html":path.endsWith(".js")?"application/javascript":path.endsWith(".css")?"text/css":path.endsWith(".webp")?"image/webp":"image/png";
       return new WebResourceResponse(mime,"UTF-8",getAssets().open("ui"+path));
@@ -80,7 +81,7 @@ public class Main extends Activity {
  void publish(boolean full){
   if(port==null||isDestroyed())return;
   Theme skin=new Theme(prefs.getAll());
-  JSONObject state=obj("mode",playlist.mode,"queue",new JSONArray(playlist.pending),"id",selected,"speed",speed,"busy",busy,"loaded",loaded,"problem",problem,"touchNotice",touchNotice,
+  JSONObject state=obj("transfer",transferStatus,"mode",playlist.mode,"queue",new JSONArray(playlist.pending),"id",selected,"speed",speed,"busy",busy,"loaded",loaded,"problem",problem,"touchNotice",touchNotice,
    "connected",Piano.current!=null,"armed",armed(),"ready",plan!=null,
    "duration",plan==null?0:Arrange.end(plan),"playing",preview.active,"pos",preview.active?preview.position:offset,
    "jade",skin.jade,"sync",skin.sync,"hud",skin.hud,
@@ -123,7 +124,8 @@ public class Main extends Activity {
  }
  void silence(){preview.stop();offset=0;}
  void select(Song s,boolean full){select(s,full,false);}
- void select(Song s,boolean full,boolean listen){
+ void select(Song s,boolean full,boolean listen){select(s,full,listen,0);}
+ void select(Song s,boolean full,boolean listen,int startMs){
   int token=++revision;silence();selected=s.id;current=s;plan=normal=prepared=null;problem=touchNotice="";
   if(armed()&&(!s.id.equals(Piano.current.songId)||speed!=Piano.current.speed))Piano.current.stop("选曲或倍速改变");
   prefs.edit().putString("id",selected).putInt("speed",speed).apply();publish(full);
@@ -134,7 +136,7 @@ public class Main extends Activity {
     ArrayList<Plan.Batch> gestures=Plan.frames(parsed);
     String notice=Plan.touchSummary(parsed,gestures);
     runOnUiThread(()->{if(!isDestroyed()&&token==revision){
-     normal=raw;plan=parsed;prepared=gestures;touchNotice=notice;problem=src.warning?"已略过非琴键":"";
+     normal=raw;plan=parsed;prepared=gestures;offset=Math.min(startMs,Math.max(0,Arrange.end(parsed)-1));touchNotice=notice;problem=src.warning?"已略过非琴键":"";
      if(listen&&foreground){play(true);}publish(false);
     }});
    }catch(Exception e){runOnUiThread(()->{if(token==revision&&!isDestroyed()){problem=error(e);publish(false);}});}
@@ -148,6 +150,7 @@ public class Main extends Activity {
  }
  void handle(JSONObject msg)throws Exception{
   String cmd=msg.getString("cmd");int n=msg.optInt("n",-1);String id=msg.optString("id");
+  if(busy&&cmd.equals("theme"))return;
   if(cmd.equals("theme")){
    boolean jade=msg.optBoolean("jade",true);if(msg.optBoolean("clear"))photoId="";
    prefs.edit().putBoolean("jade",jade).putBoolean("sync",msg.optBoolean("sync",true)).putBoolean("hud",msg.optBoolean("hud")).putString("photo",photoId).apply();
@@ -160,6 +163,14 @@ public class Main extends Activity {
   }
   if(cmd.equals("cancel")){if(armed())Piano.current.stop("已取消准备");publish(false);return;}
   if(busy){message("正在处理曲库，请稍候");return;}
+  if(cmd.equals("backup")||cmd.equals("restore")){
+   if(!loaded||armed()){message("请先等待读谱完成并取消演奏准备");return;}
+   boolean restore=cmd.equals("restore");
+   Intent action=new Intent(restore?Intent.ACTION_OPEN_DOCUMENT:Intent.ACTION_CREATE_DOCUMENT)
+     .addCategory(Intent.CATEGORY_OPENABLE).setType(restore?"*/*":"application/zip");
+   if(!restore)action.putExtra(Intent.EXTRA_TITLE,"YouyuQinM-"+new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",Locale.ROOT).format(new Date())+".zip");
+   startActivityForResult(action,restore?11:10);return;
+  }
   if(cmd.equals("scope")){
    JSONArray ids=msg.getJSONArray("ids");Set<String> valid=new HashSet<>();
    for(Song item:library)valid.add(item.id);
@@ -184,7 +195,11 @@ public class Main extends Activity {
    }
   }
   if(current==null)return;
-  if(cmd.equals("rate")&&Arrays.asList(50,75,100,125,150).contains(n)){speed=n;select(current,false);return;}
+  if(cmd.equals("rate")&&Arrays.asList(50,75,100,125,150).contains(n)){
+   int pos=preview.active?preview.position:offset;
+   int scaled=(int)Math.round(pos*(double)speed/n);
+   speed=n;select(current,false,false,scaled);return;
+  }
   if(!id.equals(selected))return;
   if(cmd.equals("star")){prefs.edit().putBoolean("star"+selected,!prefs.getBoolean("star"+selected,false)).apply();publish(true);return;}
   if(plan==null){message(problem.isEmpty()?"曲谱加载中":problem);return;}
@@ -193,10 +208,11 @@ public class Main extends Activity {
     if(preview.active){offset=preview.position;preview.stop();}else play();
     break;
    case "seek":
-    boolean again=preview.active;preview.stop();offset=Math.max(0,Math.min(n,Arrange.end(plan)));if(again)play();break;
+    if(armed())Piano.current.stop("起点改变，请重新准备");
+    preview.stop();offset=Math.max(0,Math.min(n,Arrange.end(plan)-1));break;
    case "arm":
     if(!foreground||armed()||Piano.current==null)return;
-    silence();Piano p=Piano.current;p.playlist=playlist;p.songId=selected;p.speed=speed;p.arm(current.name,prepared);
+    offset=preview.active?preview.position:offset;preview.stop();Piano p=Piano.current;p.playlist=playlist;p.songId=selected;p.speed=speed;p.arm(current.name,prepared);p.position(offset);
     message("准备完成，请在 3 分钟内切回原神");break;
    case "notes":notes(n);return;
    case "edit":copy(n,msg.getInt("at"),msg.getInt("ms"),false);return;
@@ -244,11 +260,38 @@ public class Main extends Activity {
   new AlertDialog.Builder(this).setTitle("从曲库移除？").setMessage(s.name+"\n不会删除原文件。")
    .setPositiveButton("移除",(dialog,i)->{if(new File(Song.folder(this),s.id).delete()){prefs.edit().remove("star"+s.id).apply();reload();}else message("移除失败");}).setNegativeButton("取消",null).show();
  }
+ void transfer(Uri uri,boolean restore){
+  if(busy||armed()){message("请结束当前操作后重试");return;}
+  silence();busy=true;transferStatus=restore?"正在检查备份…":"正在备份…";publish(false);
+  worker.execute(()->{
+   try{
+    String result=new Backup(this).run(uri,restore);
+    runOnUiThread(()->{
+     if(isDestroyed())return;
+     busy=false;
+     transferStatus=result;
+     if(restore){photoId=prefs.getString("photo","");reload();}else publish(false);
+     message(result);
+    });
+   }catch(Exception e){runOnUiThread(()->{
+    if(isDestroyed())return;
+    busy=false;transferStatus=restore?"恢复失败，请检查备份完整性、格式与剩余空间":"备份失败，请检查文件和剩余空间";
+    publish(false);message(transferStatus);
+   });}
+  });
+ }
  void failed(Exception e){runOnUiThread(()->{if(!isDestroyed()){busy=false;publish(false);message(error(e));}});}
  @Override protected void onActivityResult(int req,int result,Intent data){
   super.onActivityResult(req,result,data);
   if(result!=RESULT_OK||data==null){pending=null;return;}
   Uri uri=data.getData();
+  if((req==10||req==11)&&uri!=null){
+   if(req==10)transfer(uri,false);
+   else new AlertDialog.Builder(this).setTitle("恢复幽鱼琴备份？")
+    .setMessage("合并曲谱和收藏，保留本机新增曲谱。主题、背景和相同屏幕规格的校准将使用备份设置。请仅恢复可信文件。")
+    .setPositiveButton("恢复",(d,i)->transfer(uri,true)).setNegativeButton("取消",null).show();
+   return;
+  }
   if(req==9&&pending!=null&&uri!=null){
    byte[] output=pending;pending=null;
    worker.execute(()->{try(OutputStream stream=getContentResolver().openOutputStream(uri,"wt")){stream.write(output);stream.flush();runOnUiThread(()->message("已导出兼容 JSON"));}catch(Exception e){failed(e);}});return;
@@ -264,7 +307,7 @@ public class Main extends Activity {
      try(InputStream in=getContentResolver().openInputStream(uri)){bitmap=BitmapFactory.decodeStream(in,null,opt);}
      Plan.need(bitmap!=null,"图片读取失败");File tmp=new File(getFilesDir(),"cover.tmp");
      try(OutputStream out=new FileOutputStream(tmp)){Plan.need(bitmap.compress(Bitmap.CompressFormat.PNG,100,out),"图片保存失败");}finally{bitmap.recycle();}
-     Plan.need(tmp.renameTo(new File(getFilesDir(),"cover.png")),"图片保存失败");
+     Plan.need(tmp.renameTo(Backup.cover(this)),"图片保存失败");
      runOnUiThread(()->{if(isDestroyed())return;busy=false;photoId=String.valueOf(System.currentTimeMillis());prefs.edit().putString("photo",photoId).apply();publish(false);message("背景已更新");});
     }catch(Exception e){failed(e);}
    });return;
