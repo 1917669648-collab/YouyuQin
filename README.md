@@ -11,6 +11,12 @@
 
 [JSON 制谱教程](#怎样制作-json-曲谱) · [Dot 制谱提示词 V3.0](DOT.md) · [使用说明](GUIDE.md) · [源码构建与测试](BUILD.md) · [发布记录及 SHA-256](https://github.com/1917669648-collab/YouyuQin/releases) · [反馈问题](https://github.com/1917669648-collab/YouyuQin/issues)
 
+## 应用内更新
+
+从 Windows 0.9.1 和 Android 1.2.1-test 开始，可以在「设置 → 版本与更新」检查新版。上表列出已公开下载的旧版，旧版需要手动升级一次。Windows 请关闭程序后仅替换 YouyuQin.exe，Android 请保留原应用并直接安装同签名 APK。自动检查默认关闭，安装都需要确认。
+
+[更新、备份和恢复](GUIDE.md#应用内更新) · [维护者发布流程](release/README.md)
+
 ## 筛选乐器，排好下一首
 
 Windows 0.8.0 和幽鱼琴 M 1.1.0-test 共用四种播放模式。先选「全部乐器」筛出手上的琴，再点曲目右侧的 **＋** 排歌。默认弹完一首就停，想连续演奏可选顺序播放、列表循环或单曲循环。

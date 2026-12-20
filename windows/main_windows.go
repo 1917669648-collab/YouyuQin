@@ -713,6 +713,7 @@ func windowProc(h uintptr, m uint32, w, l uintptr) uintptr {
 		}
 		return 0
 	case wmTimer:
+		pollUpdate()
 		if w == 1 {
 			ui.tick()
 			hud.refresh(&ui, time.Now())
@@ -744,6 +745,12 @@ func windowProc(h uintptr, m uint32, w, l uintptr) uintptr {
 }
 func main() {
 	runtime.LockOSThread()
+	if len(os.Args) == 3 && os.Args[1] == helperArg {
+		if err := installPC(); err != nil {
+			user32.NewProc("MessageBoxW").Call(0, pptr(unsafe.Pointer(u(err.Error()))), pptr(unsafe.Pointer(u("幽鱼琴更新"))), 0x10)
+		}
+		return
+	}
 	initScale()
 	// Pre-create a message-capable Win32 window. No elevation is requested.
 	inst, _, _ := kernel32.NewProc("GetModuleHandleW").Call(0)
@@ -755,7 +762,7 @@ func main() {
 		return
 	}
 	create := user32.NewProc("CreateWindowExW")
-	h, _, _ := create.Call(0, pptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(u("幽鱼琴 0.9.0 · 延音编辑与兼容导出"))), 0x00CA0000, 0x80000000, 0x80000000, 790, 550, 0, 0, inst, 0)
+	h, _, _ := create.Call(0, pptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(u("幽鱼琴 "+pcVersion+" · 延音编辑与兼容导出"))), 0x00CA0000, 0x80000000, 0x80000000, 790, 550, 0, 0, inst, 0)
 	if h == 0 {
 		return
 	}
@@ -818,8 +825,14 @@ func main() {
 		ui.state("监测小窗创建失败")
 	}
 	if !home.init(inst) {
+		if healthRun() {
+			return
+		}
 		show.Call(ui.win, 5)
 	}
+	acknowledge()
+	updates.load()
+	defer updates.discardStage()
 	var m msg
 	for {
 		r, _, _ := user32.NewProc("GetMessageW").Call(pptr(unsafe.Pointer(&m)), 0, 0, 0)

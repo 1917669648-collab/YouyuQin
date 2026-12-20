@@ -52,7 +52,7 @@ function back(){
  if(page==='library'&&query){query='';render();return true}
  if(page==='library'&&instrumentFilter){instrumentFilter='';render(true);return true}
  if(page==='library')return false
- go(({ready:'player',edit:'player',help:'settings',import:returnTo,hud:'settings'})[page]||'library');return true
+ go(({ready:'player',edit:'player',help:'settings',updates:'settings',import:returnTo,hud:'settings'})[page]||'library');return true
 }
 function progress(){
  if(dragging)return
@@ -124,6 +124,7 @@ app.addEventListener('click',e=>{
  if(cmd==='arm'&&!st.connected){send('access');return}
  if(cmd==='arm'&&st.armed){send('cancel');return}
  send(cmd)
+ if(cmd==='updateLater')go('settings')
 })
 function render(fresh=false){
  dragging=false
@@ -132,8 +133,9 @@ function render(fresh=false){
  const s=sel(),name=esc(s.name),instrument=esc(s.instrument),dur=clock(st.duration||s.ms),pic=cover(),nested=!pages.includes(page)
  document.body.classList.toggle('jade',!!st.jade)
  document.body.style.setProperty('--pic','url("'+pic+'")')
+ const up=st.updates||{}
  const head=nested?'<header>'+B('arrow-left','back','','','返回')+'<b class="clip">'+(page==='edit'?name:'YOUYUQIN M')+'</b></header>':'<header><img src="icon.png"><div class="brand grow">YOUYUQIN<i>M</i></div><button class="status '+(st.connected?'':'off')+'" data-do="'+(st.connected?'go:settings':'access')+'">'+(st.armed?'已准备':st.connected?'触控已连接':'触控未连接')+'</button></header>'
- const nav='<nav>'+labels.map((a,i)=>B(glyph[i],'go:'+pages[i],pages[i]===page?'active':'',a)).join('')+'</nav>'
+ const nav='<nav>'+labels.map((a,i)=>B(glyph[i],'go:'+pages[i],pages[i]===page?'active':'',i===3&&up.notify?'设置 •':a)).join('')+'</nav>'
  const warn=st.problem?'<div class="hint accent">'+esc(st.problem)+'</div>':''
  let html='',bottom=''
  if(page==='library'){
@@ -146,12 +148,21 @@ function render(fresh=false){
  }else if(page==='theme'){
   html=title('主题','为曲谱库和游戏小窗选择配色。')+[1,0].map(i=>'<button class="art '+(i?'j ':'')+(st.jade===!!i?'chosen':'')+'" data-do="skin:'+i+'"><div><h2>'+(i?'晴岚 · 魈':'祁栀')+'</h2><div class="dots">'+(i?['aae3d6','ffe894','30695d']:['f5d7c1','e2d7ff','675991']).map(c=>'<i style="background:#'+c+'"></i>').join('')+'</div></div>'+(st.jade===!!i?'<div class="round">'+I('check')+'</div>':'')+'</button>').join('')+
    caption('个性化')+box(row('image-plus','自定义背景',st.photo?'已启用 · 点击更换':'从相册选择一张图片','photo')+(st.photo?row('rotate-ccw','恢复主题插画','','reset'):'')+row('panel-top-open','游戏小窗跟随主题',st.sync?'当前使用'+(st.jade?'晴岚':'祁栀'):'独立配色','sync',toggle(st.sync))+(!st.sync?row('swatch-book','小窗配色','','hud',st.hud?'晴岚':'祁栀'):''))
+ }else if(page==='updates'){
+  const m=up.offer
+  html=title('版本与更新')+box(row('download',up.running?'请稍候…':'检查更新','当前版本  '+up.version,up.running?'':'updateCheck'))+
+   '<div class="hint" role="status">'+esc(up.status||(up.last?'上次检查 '+new Date(up.last).toLocaleString():'尚未检查'))+'</div>'+
+   (m?box(row('download',(up.ready?'备份并安装':'下载更新')+'  '+m.version+' · '+(m.size/1048576).toFixed(1)+' MB',m.notes,up.running?'':'updateDownload')+row('timer','稍后提醒','','updateLater')+row('arrow-right','跳过此版','','updateSkip')):'')+
+   caption('检查偏好')+box(row('timer','启动时自动检查','每天最多一次','updateAuto','<small>'+(up.auto?'开启':'关闭')+'</small>')+row('settings-2','更新通道','','updateChannel','<small>'+(up.test?'含测试版':'正式版')+'</small>'))+
+   caption('安装与恢复')+box((up.backup?row('folder-open','恢复更新前备份','合并曲谱、收藏，恢复主题和校准','updateRestore'):'')+row('arrow-right','GitHub 发布页','无法安装时可手动下载','updateWeb'))+
+   '<div class="hint">检查和下载通过 GitHub 完成，不上传曲谱或设置。安装需系统确认，请保留旧版直接更新。</div>'
  }else if(page==='settings'){
   html=title('设置')+'<button class="row connected" style="width:100%;text-align:left" data-do="access">'+I('shield-check')+'<div class="grow"><h3>'+(st.connected?'触控服务已连接':'设置无障碍服务')+'</h3><small>仅在原神前台接受播放指令</small></div>'+I('chevron-right')+'</button>'+
+   box(row('download','版本与更新',up.notify?'发现新版本 · '+up.offer.version:'v'+(up.version||'1.2.1-test'),'go:updates'))+
    caption('演奏')+box(row('crosshair','琴键校准','横屏 · 21 键','go:help')+row('timer','默认倍速','','menu:speed','<small>'+rate()+'</small>'+I('chevron-right'))+row('hand','切出游戏自动停止','','','<small>始终开启</small>'))+
    caption('备份与恢复')+box(row('download','一键备份','曲谱、收藏、主题、背景和校准','backup')+row('folder-open','恢复备份','选择 ZIP，合并曲库和收藏','restore'))+(st.transfer?'<div class="hint" role="status">'+esc(st.transfer)+'</div>':'')+
    caption('曲库与外观')+box(row('folder-open','导入本地曲谱','支持多选 JSON','go:import')+row('palette','主题与小窗','','go:theme','<small>'+(st.jade?'晴岚':'祁栀')+'</small>'+I('chevron-right'))+row('gamepad-2','预览悬浮窗','','go:hud'))+
-   (st.lastPlay?caption('最近一次演奏')+box('<div class="lastplay">'+esc(st.lastPlay)+'</div>'):'')+'<div class="hint">'+esc(st.status)+'</div><div class="hint">YOUYUQIN M &nbsp; · &nbsp; v1.2.0-test</div>'
+   (st.lastPlay?caption('最近一次演奏')+box('<div class="lastplay">'+esc(st.lastPlay)+'</div>'):'')+'<div class="hint">'+esc(st.status)+'</div><div class="hint">YOUYUQIN M &nbsp; · &nbsp; v1.2.1-test</div>'
  }else if(page==='import'){
   html=title('导入曲谱','支持电脑端曲谱和 BetterGI 弹琴 JSON。')+'<div class="drop">'+I('file-up')+'<h3>从手机中选择曲谱</h3><p>可批量导入 · 单个文件不超过 4 MB</p>'+B('plus','import','primary',st.busy?'正在处理…':'选择文件')+'</div>'+caption('支持格式')+box(row('file-music','MIDI 型 JSON','保留曲谱中的延音标记','',I('check'))+row('music-4','原琴谱','yuanqin · 支持变速与连音','',I('check'))+row('piano','键盘谱','keyboard · 支持和弦与延长线','',I('check')))+'<div class="hint">导入时保存本机副本，重复文件自动跳过。</div>'
  }else if(page==='edit'){

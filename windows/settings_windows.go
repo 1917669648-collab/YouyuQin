@@ -126,6 +126,15 @@ func (f *front) keyDown(k int) {
 	}
 }
 func (f *front) settingsPanel(c canvas, p palette, b buttonFn) {
+	if updates.page {
+		updates.panel(c, p, b)
+		return
+	}
+	label := "版本与更新"
+	if updates.notify {
+		label = "发现新版本"
+	}
+	b(versionID, 782, 20, 144, 34, label, p.surface, p.accent)
 	c.text("设置", 433, 15, 130, 42, 24, p.ink, 1, 0)
 	c.text("背景图", 434, 71, 80, 35, 15, p.ink, 1, 0)
 	b(imageID, 641, 70, 146, 34, "选择图片", p.selected, p.accent)
@@ -171,6 +180,7 @@ func (f *front) extraClick(id int) bool {
 			return true
 		}
 		f.settings = !f.settings
+		updates.page = f.settings && updates.notify
 		f.tip = ""
 		f.recording = 0
 		if f.settings || f.editing {
@@ -182,6 +192,11 @@ func (f *front) extraClick(id int) bool {
 		put(f.search, "")
 		win("SetFocus", f.search)
 	case f.settings:
+		if updates.page || id == versionID {
+			f.recording = 0
+			updates.click(id)
+			return true
+		}
 		f.recording = 0
 		switch {
 		case id == imageID:

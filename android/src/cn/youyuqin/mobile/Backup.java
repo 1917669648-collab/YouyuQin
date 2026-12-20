@@ -25,7 +25,7 @@ final class Backup {
   File zip=new File(tmp,"data.zip");
   try{
    if(!restore)return save(zip,uri);
-   try(InputStream in=app.getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(zip)){
+   try(InputStream in=uri==null?new FileInputStream(Updater.snapshot(app)):app.getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(zip)){
     Archive.copy(in,out,Archive.LIMIT+8*Archive.MB,null);
    }
    Properties p=Archive.unpack(zip,tmp);
@@ -34,7 +34,7 @@ final class Backup {
    File[] files=tmp.listFiles();if(files!=null)for(File f:files)f.delete();tmp.delete();
   }
  }
- String save(File zip,Uri uri)throws Exception{
+ int snapshot(File zip)throws Exception{
   Properties p=new Properties();Map<String,File> files=new TreeMap<>();
   File[] all=Song.folder(app).listFiles();if(all==null)throw new IOException();
   for(File f:all)if(f.getName().endsWith(".json")){
@@ -50,6 +50,10 @@ final class Backup {
   }
   for(Map.Entry<String,?> e:piano.getAll().entrySet())if(e.getKey().matches(CORNER))p.setProperty(e.getKey(),e.getValue().toString());
   Archive.write(zip,files,p);
+  return count;
+ }
+ String save(File zip,Uri uri)throws Exception{
+  int count=snapshot(zip);
   try(InputStream in=new FileInputStream(zip);OutputStream out=app.getContentResolver().openOutputStream(uri,"wt")){
    Archive.copy(in,out,Archive.LIMIT+8*Archive.MB,null);
   }

@@ -10,6 +10,8 @@ android/out/
 .env*
 local.properties
 preferences.json
+updates.json
+.yyq-*/
 background.img
 .idea/
 .vscode/

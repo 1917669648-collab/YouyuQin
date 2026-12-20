@@ -1,6 +1,9 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.youyuqin.mobile" android:versionCode="14" android:versionName="1.2.0-test">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.youyuqin.mobile" android:versionCode="15" android:versionName="1.2.1-test">
  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+ <uses-permission android:name="android.permission.INTERNET"/>
+ <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
  <application android:label="@string/app" android:icon="@drawable/icon" android:theme="@style/App" android:allowBackup="false" android:usesCleartextTraffic="false">
+  <provider android:name=".UpdateFile" android:authorities="cn.youyuqin.mobile.updates" android:exported="false" android:grantUriPermissions="true"/>
   <activity android:name=".Main" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|keyboardHidden" android:exported="true">
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
   </activity>

@@ -31,6 +31,7 @@ public class Main extends Activity {
  ArrayList<Plan.Batch> plan,normal,prepared;
  String touchNotice="";
  int speed,revision,offset;
+ Updater updates;
  boolean busy,foreground,loaded;
  String transferStatus="";
  String selected,problem="",status="",jsonList="[]",photoId;
@@ -39,7 +40,7 @@ public class Main extends Activity {
   JSONObject o=new JSONObject();try{for(int i=0;i<args.length;i+=2)o.put((String)args[i],args[i+1]);}catch(JSONException e){throw new IllegalArgumentException(e);}return o;
  }
  @Override protected void onCreate(Bundle state){
-  super.onCreate(state);prefs=getSharedPreferences("library",0);
+  super.onCreate(state);updates=new Updater(this);prefs=getSharedPreferences("library",0);
   playlist.configure(prefs.getInt("mode",0));
   selected=prefs.getString("id","letters.json");speed=prefs.getInt("speed",100);photoId=prefs.getString("photo","");
   web=new WebView(this);FrameLayout base=new FrameLayout(this);
@@ -81,7 +82,7 @@ public class Main extends Activity {
  void publish(boolean full){
   if(port==null||isDestroyed())return;
   Theme skin=new Theme(prefs.getAll());
-  JSONObject state=obj("transfer",transferStatus,"mode",playlist.mode,"queue",new JSONArray(playlist.pending),"id",selected,"speed",speed,"busy",busy,"loaded",loaded,"problem",problem,"touchNotice",touchNotice,
+  JSONObject state=obj("updates",updates.state(),"transfer",transferStatus,"mode",playlist.mode,"queue",new JSONArray(playlist.pending),"id",selected,"speed",speed,"busy",busy,"loaded",loaded,"problem",problem,"touchNotice",touchNotice,
    "connected",Piano.current!=null,"armed",armed(),"ready",plan!=null,
    "duration",plan==null?0:Arrange.end(plan),"playing",preview.active,"pos",preview.active?preview.position:offset,
    "jade",skin.jade,"sync",skin.sync,"hud",skin.hud,
@@ -150,6 +151,7 @@ public class Main extends Activity {
  }
  void handle(JSONObject msg)throws Exception{
   String cmd=msg.getString("cmd");int n=msg.optInt("n",-1);String id=msg.optString("id");
+  if(cmd.startsWith("update")){updates.action(cmd);return;}
   if(busy&&cmd.equals("theme"))return;
   if(cmd.equals("theme")){
    boolean jade=msg.optBoolean("jade",true);if(msg.optBoolean("clear"))photoId="";
@@ -157,7 +159,7 @@ public class Main extends Activity {
    publish(false);return;
   }
   if(cmd.equals("access")){
-   new AlertDialog.Builder(this).setTitle("无障碍服务").setMessage("此权限可查看窗口并发送手势。幽鱼琴只检查前台包名和触控校准点，不读取控件文字，不联网。应用无法判断你是否进入了乐器界面，请只在演奏界面启动。")
+   new AlertDialog.Builder(this).setTitle("无障碍服务").setMessage("此权限可查看窗口并发送手势。幽鱼琴只检查前台包名和触控校准点，不读取控件文字。仅版本更新功能联网。应用无法判断你是否进入了乐器界面，请只在演奏界面启动。")
    .setPositiveButton("前往设置",(d,i)->{try{startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));}catch(Exception e){message("请从系统设置打开无障碍服务");}})
    .setNegativeButton("返回",null).show();return;
   }
@@ -281,15 +283,16 @@ public class Main extends Activity {
   });
  }
  void failed(Exception e){runOnUiThread(()->{if(!isDestroyed()){busy=false;publish(false);message(error(e));}});}
+ void confirmRestore(Uri uri){new AlertDialog.Builder(this).setTitle("恢复幽鱼琴备份？")
+    .setMessage("合并曲谱和收藏，保留本机新增曲谱。主题、背景和相同屏幕规格的校准将使用备份设置。请仅恢复可信文件。")
+    .setPositiveButton("恢复",(d,i)->transfer(uri,true)).setNegativeButton("取消",null).show();}
  @Override protected void onActivityResult(int req,int result,Intent data){
   super.onActivityResult(req,result,data);
   if(result!=RESULT_OK||data==null){pending=null;return;}
   Uri uri=data.getData();
   if((req==10||req==11)&&uri!=null){
    if(req==10)transfer(uri,false);
-   else new AlertDialog.Builder(this).setTitle("恢复幽鱼琴备份？")
-    .setMessage("合并曲谱和收藏，保留本机新增曲谱。主题、背景和相同屏幕规格的校准将使用备份设置。请仅恢复可信文件。")
-    .setPositiveButton("恢复",(d,i)->transfer(uri,true)).setNegativeButton("取消",null).show();
+   else confirmRestore(uri);
    return;
   }
   if(req==9&&pending!=null&&uri!=null){
@@ -329,6 +332,7 @@ public class Main extends Activity {
  }
  final Runnable tick=new Runnable(){public void run(){
   if(!foreground||isDestroyed())return;
+  updates.autoCheck();
   String key=(Piano.current!=null)+"/"+armed()+"/"+getSharedPreferences("piano",0).getString("status","");
   if(!key.equals(status)){status=key;publish(false);}
   if(preview.active)post("{\"time\":"+preview.position+"}");
