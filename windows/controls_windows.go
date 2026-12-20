@@ -116,17 +116,25 @@ func (f *front) transport(c canvas, p palette, b buttonFn) {
 	if title == "" {
 		title = "请选择曲谱"
 	}
-	pos := time.Duration(0)
+	pos := ui.cue
 	if ui.active != nil {
 		pos = max(0, min(ui.active.pos(time.Now()), ui.score.Length))
 	} else if ui.last == "演奏完成" {
 		pos = ui.score.Length
 	}
-	c.text(title, 434, 415, 338, 31, 17, p.ink, 1, 0)
-	c.text(fmtDur(pos)+"  /  "+fmtDur(ui.score.Length), 778, 415, 148, 31, 13, p.dim, 0, 2)
-	c.fill(434, 452, 492, 3, 1, p.line)
+	c.text(title, 434, 415, 325, 31, 17, p.ink, 1, 0)
+	c.text(seekTime(pos, ui.score.Length)+"  /  "+seekTime(ui.score.Length, ui.score.Length), 763, 415, 163, 31, 13, p.dim, 0, 2)
+	c.fill(434, 451, 492, 5, 2, p.line)
 	if pos > 0 && ui.score.Length > 0 {
-		c.fill(434, 452, max(2, int(492*pos/ui.score.Length)), 3, 1, p.accent)
+		c.fill(434, 451, max(2, int(492*pos/ui.score.Length)), 5, 2, p.accent)
+	}
+	if ui.score.Length > 0 {
+		x := 434 + int(492*pos/ui.score.Length)
+		r := 6
+		if f.dragging || f.hover == seekID {
+			r = 8
+		}
+		c.fill(x-r, yTrack-r, 2*r, 2*r, r, p.accent)
 	}
 	c.text("倍速", 434, 468, 42, 31, 13, p.dim, 0, 0)
 	b(speed, 476, 467, 94, 32, speeds[combo(ui.speedBox)], p.surface, p.ink)
@@ -165,6 +173,9 @@ func (f *front) transport(c canvas, p palette, b buttonFn) {
 		}
 	}
 
+	if f.hover == seekID && !f.dragging && (!busy() || ui.mode != "游戏演奏") {
+		status = "拖动可选演奏起点，松开后点试听或开始游戏演奏"
+	}
 	if len(f.queue) > 0 && (strings.HasPrefix(ui.last, "曲谱已加载") || ui.last == "演奏完成" || ui.active != nil && !ui.armed) {
 		status += "   ·   待播 " + f.lib.songs[f.queue[0]].name
 	}

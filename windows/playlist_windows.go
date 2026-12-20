@@ -100,6 +100,7 @@ func (f *front) advance(g *gameOut, auto bool) bool {
 	if len(ui.score.Events) == 0 {
 		return true
 	}
+	ui.cue = 0
 	if g == nil {
 		ui.start(false)
 	} else {
@@ -131,7 +132,7 @@ func modifiedKey() bool {
 }
 func (f *front) gameNext() bool {
 	k := f.prefs.Bindings[5]
-	if k == 0 || !f.nextEdge.press(mouseDown(uintptr(k))) || f.settings || f.editing || ui.armed || modifiedKey() {
+	if k == 0 || !f.nextEdge.press(mouseDown(uintptr(k))) || f.settings || f.editing || f.dragging || ui.armed || modifiedKey() {
 		return false
 	}
 	if ui.active != nil {

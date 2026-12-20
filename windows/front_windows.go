@@ -5,13 +5,16 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
 type front struct {
-	instrument string
-	queue      []int
-	nextEdge   sideGate
+	lastProgress time.Time
+	dragging     bool
+	instrument   string
+	queue        []int
+	nextEdge     sideGate
 	extra
 	h                     uintptr
 	lib                   library
@@ -82,6 +85,7 @@ func (f *front) draw(c canvas) {
 	} else {
 		f.list(c, p, region, button)
 	}
+	region(seekID, 426, 443, 508, 22)
 	f.transport(c, p, button)
 	if f.popup != 0 {
 		labels, cur, x, y := f.options()
@@ -324,7 +328,11 @@ func (f *front) click(id int) {
 		}
 	case perform:
 		if ui.active != nil && ui.mode == "试听" {
+			pos := ui.active.pos(time.Now())
 			ui.halt("已停止")
+			if pos > 0 && pos < ui.score.Length {
+				ui.cue = pos
+			}
 		}
 		if busy() {
 			ui.halt("已停止")
@@ -389,8 +397,27 @@ func frontProc(h uintptr, m uint32, w, l uintptr) uintptr {
 		home.hover = 0
 		home.invalidate()
 		return 0
+	case 0x1f, 0x215:
+		if home.dragging {
+			home.dragging = false
+			home.invalidate()
+			if m == 0x1f {
+				win("ReleaseCapture")
+			}
+		}
 	case 0x201:
 		win("SetFocus", h)
+		x := int(int16(l)) - px(shift)
+		if home.popup == 0 && !home.settings && home.hit(x, int(int16(l>>16))-px(top)) == seekID && ui.score.Length > 0 {
+			if ui.active != nil && ui.mode != "试听" {
+				return 0
+			}
+			ui.halt("定位")
+			home.dragging = true
+			win("SetCapture", h)
+			home.dragTo(x)
+			return 0
+		}
 		if int(int16(l>>16)) < px(top) && int(int16(l)) < px(485+shift) {
 			win("ReleaseCapture")
 			win("SendMessageW", h, 0xa1, 2, 0)
@@ -422,6 +449,15 @@ func frontProc(h uintptr, m uint32, w, l uintptr) uintptr {
 	case 20:
 		return 1
 	case 0x200, 0x202:
+		if home.dragging {
+			home.dragTo(int(int16(l)) - px(shift))
+			if m == 0x202 {
+				home.dragging = false
+				win("ReleaseCapture")
+				home.invalidate()
+			}
+			return 0
+		}
 		id := home.hit(int(int16(l))-px(shift), int(int16(l>>16))-px(top))
 		if id != home.hover {
 			if home.hover == 0 && id != 0 {
@@ -475,6 +511,9 @@ func frontProc(h uintptr, m uint32, w, l uintptr) uintptr {
 		}
 		return 0
 	case 0x100:
+		if home.dragging {
+			return 0
+		}
 		if l&(1<<30) == 0 {
 			home.keyDown(int(w))
 			home.invalidate()
@@ -510,7 +549,7 @@ func (f *front) init(inst uintptr) bool {
 	r := box(0, 0, clientWidth, 600+top)
 	user32.NewProc("AdjustWindowRect").Call(uintptr(unsafe.Pointer(&r)), style, 0)
 	width, height := int(r.r-r.l), int(r.b-r.t)
-	f.h, _, _ = user32.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(u("YouyuLibrary"))), uintptr(unsafe.Pointer(u("幽鱼琴   ·   0.8.0"))), style, arg((int(win("GetSystemMetrics", 0))-width)/2), arg((int(win("GetSystemMetrics", 1))-height)/2-12), arg(width), arg(height), 0, 0, inst, 0)
+	f.h, _, _ = user32.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(u("YouyuLibrary"))), uintptr(unsafe.Pointer(u("幽鱼琴   ·   0.9.0"))), style, arg((int(win("GetSystemMetrics", 0))-width)/2), arg((int(win("GetSystemMetrics", 1))-height)/2-12), arg(width), arg(height), 0, 0, inst, 0)
 	if f.h == 0 {
 		return false
 	}

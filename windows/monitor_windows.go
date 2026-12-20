@@ -57,6 +57,9 @@ func (m *monitor) init(inst, font uintptr) {
 	// Layered, transparent to clicks, no activation, tool window, topmost.
 	h, _, _ := user32.NewProc("CreateWindowExW").Call(0x080800a8, uintptr(unsafe.Pointer(u("STATIC"))), 0, 0x80000080, 18, 85, arg(px(416)), arg(px(99)), 0, 0, inst, 0)
 	m.window = h
+	if m == &hud {
+		strip.init(inst)
+	}
 
 }
 func (m *monitor) text(a *app, err error) string {
@@ -112,6 +115,9 @@ func (m *monitor) refresh(a *app, now time.Time) {
 	}
 	w, _, err := target()
 	visible := a.armed || err == nil || err == lower
+	if m == &hud {
+		defer strip.refresh(a, err == nil)
+	}
 	if !visible {
 		if m.visible {
 			show.Call(m.window, 0)

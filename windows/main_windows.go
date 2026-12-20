@@ -267,6 +267,7 @@ func (p *synthOut) Close() {
 }
 
 type app struct {
+	cue                                                  time.Duration
 	edit                                                 *editor
 	dirty                                                bool
 	keyBox, timeBox, lengthBox, extendButton, saveButton uintptr
@@ -317,6 +318,7 @@ func (a *app) buttons() {
 	enable.Call(a.saveButton, boolarg(canEdit && (a.dirty || a.edit.annotated)))
 }
 func (a *app) halt(s string) {
+	a.cue = 0
 	if a.active != nil {
 		a.active.stop()
 		if g, ok := a.active.out.(*gameOut); ok && g.remaining() != "" {
@@ -350,6 +352,7 @@ func fmtDur(d time.Duration) string {
 	return fmt.Sprintf("%02d:%02d", s/60, s%60)
 }
 func (a *app) updateScore(s Score) {
+	a.cue = 0
 	a.score = s
 	put(a.title, s.Name)
 	put(a.info, fmt.Sprintf("建议乐器：%s　　时长：%s", s.Instrument, fmtDur(s.Length)))
@@ -543,7 +546,17 @@ func (a *app) getSpeed() int {
 	}
 	return 100
 }
+func (a *app) launch(out output, now time.Time) {
+	a.active = play(a.score, out, a.speed, now)
+	if a.cue > 0 {
+		a.active.locate(a.cue, now)
+	}
+	a.cue = 0
+}
 func (a *app) start(game bool) {
+	if home.dragging {
+		return
+	}
 	if a.armed || a.active != nil || len(a.score.Events) == 0 {
 		return
 	}
@@ -554,7 +567,7 @@ func (a *app) start(game bool) {
 			a.state(err.Error())
 			return
 		}
-		a.active = play(a.score, syn, a.speed, time.Now())
+		a.launch(syn, time.Now())
 		a.mode = "试听"
 	} else {
 		hud.output = nil
@@ -589,7 +602,7 @@ func (a *app) chooseSide() {
 	}
 }
 func (a *app) sideTick(now time.Time) {
-	if a.sideVK == 0 || !a.sideEdge.press(mouseDown(a.sideVK)) || home.settings {
+	if a.sideVK == 0 || !a.sideEdge.press(mouseDown(a.sideVK)) || home.settings || home.dragging {
 		return
 	}
 	if win("GetForegroundWindow") == home.h || win("GetForegroundWindow") == a.win {
@@ -621,7 +634,7 @@ func (a *app) sideTick(now time.Time) {
 		a.speed = a.getSpeed()
 		a.mode = "游戏演奏"
 		hud.output = &gameOut{window: w, pid: pid}
-		a.active = play(a.score, hud.output, a.speed, now)
+		a.launch(hud.output, now)
 		a.buttons()
 	}
 }
@@ -643,7 +656,7 @@ func (a *app) tick() {
 			return
 		}
 		hud.output = &gameOut{window: w, pid: pid}
-		a.active = play(a.score, hud.output, a.speed, now)
+		a.launch(hud.output, now)
 		a.buttons()
 	}
 	if a.active == nil {
@@ -703,6 +716,10 @@ func windowProc(h uintptr, m uint32, w, l uintptr) uintptr {
 		if w == 1 {
 			ui.tick()
 			hud.refresh(&ui, time.Now())
+			if ui.active != nil && ui.mode == "试听" && ui.active.pausedAt.IsZero() && ui.score.Length < 5*time.Minute && time.Since(home.lastProgress) >= 80*time.Millisecond {
+				home.lastProgress = time.Now()
+				home.invalidate()
+			}
 		}
 		return 0
 	case wmClose:
@@ -738,7 +755,7 @@ func main() {
 		return
 	}
 	create := user32.NewProc("CreateWindowExW")
-	h, _, _ := create.Call(0, pptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(u("幽鱼琴 0.8.0 · 延音编辑与兼容导出"))), 0x00CA0000, 0x80000000, 0x80000000, 790, 550, 0, 0, inst, 0)
+	h, _, _ := create.Call(0, pptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(u("幽鱼琴 0.9.0 · 延音编辑与兼容导出"))), 0x00CA0000, 0x80000000, 0x80000000, 790, 550, 0, 0, inst, 0)
 	if h == 0 {
 		return
 	}

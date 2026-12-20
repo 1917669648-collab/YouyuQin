@@ -178,6 +178,8 @@ type output interface {
 	Close()
 }
 type Player struct {
+	offset            time.Duration
+	prime             bool
 	score             Score
 	out               output
 	idx, speed        int
@@ -192,7 +194,27 @@ func (p *Player) pos(now time.Time) time.Duration {
 	if !p.pausedAt.IsZero() {
 		now = p.pausedAt
 	}
-	return time.Duration(float64(now.Sub(p.started)) * float64(p.speed) / 100)
+	return p.offset + time.Duration(float64(now.Sub(p.started))*float64(p.speed)/100)
+}
+
+// Locate only on a fresh or paused output. Work on the already spaced
+// events so a cut inside a repeated key's release gap stays silent.
+func (p *Player) locate(at time.Duration, now time.Time) {
+	p.offset = max(0, min(at, p.score.Length))
+	p.started = now
+	if !p.pausedAt.IsZero() {
+		p.pausedAt = now
+	}
+	p.held = [256]bool{}
+	p.idx = 0
+	for p.idx < len(p.score.Events) && p.score.Events[p.idx].At <= p.offset {
+		e := p.score.Events[p.idx]
+		for i := range e.Key {
+			p.held[e.Key[i]] = e.Down
+		}
+		p.idx++
+	}
+	p.prime = p.pausedAt.IsZero()
 }
 func (p *Player) heldKeys() string {
 	var s strings.Builder
@@ -209,11 +231,12 @@ func (p *Player) pause(now time.Time) error {
 	}
 	hs := p.heldKeys()
 	if p.pausedAt.IsZero() {
-		if hs != "" {
+		if hs != "" && !p.prime {
 			if err := p.out.Apply(hs, false); err != nil {
 				return err
 			}
 		}
+		p.prime = false
 		p.pausedAt = now
 	} else {
 		if hs != "" {
@@ -238,6 +261,14 @@ func (p *Player) step(now time.Time) (bool, error) {
 	elapsed := p.pos(now)
 	if !p.pausedAt.IsZero() {
 		return false, nil
+	}
+	if p.prime {
+		p.prime = false
+		if ks := p.heldKeys(); ks != "" {
+			if err := p.out.Apply(ks, true); err != nil {
+				return false, err
+			}
+		}
 	}
 	for p.idx < len(p.score.Events) && p.score.Events[p.idx].At <= elapsed {
 		e := p.score.Events[p.idx]

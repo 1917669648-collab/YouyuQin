@@ -75,7 +75,7 @@ func (f *front) bar(c canvas, p palette, b buttonFn) {
 	c.fill(-shift, -top, clientWidth, top, 0, p.paper)
 	icon(c, 14-shift, -32, 24)
 	c.text("Y O U Y U Q I N", 47-shift, -top, 112, top, 13, p.ink, 5, 0)
-	c.text("0.8.0", 162-shift, -top, 62, top, 12, p.dim, 0, 0)
+	c.text("0.9.0", 162-shift, -top, 62, top, 12, p.dim, 0, 0)
 	miniName := hudThemes[f.prefs.Overlay]
 	if f.prefs.Overlay == 0 {
 		miniName = "同步"
