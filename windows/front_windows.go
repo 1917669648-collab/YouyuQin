@@ -10,6 +10,7 @@ import (
 )
 
 type front struct {
+	groups       groupState
 	lastProgress time.Time
 	dragging     bool
 	instrument   string
@@ -91,6 +92,9 @@ func (f *front) draw(c canvas) {
 		labels, cur, x, y := f.options()
 		n := min(f.menuRows(), len(labels))
 		width := 154
+		if f.popup == groupID || f.popup == assignID {
+			width = 240
+		}
 		if f.popup == noteTime {
 			width = 396
 		}
@@ -169,6 +173,7 @@ func (f *front) add(paths []string) {
 			put(f.search, "")
 		}
 		f.query = ""
+		f.groups.current = ""
 		f.instrument = ""
 		f.choose(last)
 	}
@@ -182,6 +187,9 @@ func (f *front) add(paths []string) {
 	f.invalidate()
 }
 func (f *front) menuRows() int {
+	if f.popup == groupID || f.popup == assignID {
+		return 12
+	}
 	if f.popup == instrumentID {
 		return 12
 	}
@@ -189,6 +197,8 @@ func (f *front) menuRows() int {
 }
 func (f *front) options() ([]string, int, int, int) {
 	switch f.popup {
+	case groupID, assignID:
+		return f.groupOptions()
 	case instrumentID:
 		labels, cur := f.instruments()
 		return labels, cur, 670, 91
@@ -219,6 +229,9 @@ func (f *front) selectOption(id int) {
 		return
 	}
 	switch kind {
+	case groupID, assignID:
+		f.groupSelect(kind, i, labels)
+		return
 	case instrumentID:
 		f.instrument = ""
 		if i != 0 {
@@ -291,6 +304,16 @@ func (f *front) click(id int) {
 		f.toggleQueue(id - queueBase)
 		return
 	}
+	if id >= assignBase {
+		f.groups.target = id - assignBase
+		f.popup = assignID
+		f.scroll = 0
+		return
+	}
+	if id >= likeBase {
+		f.groupResult(f.changeGroup(liked, liked, id-likeBase))
+		return
+	}
 	if id >= row {
 		f.choose(id - row)
 		return
@@ -306,6 +329,9 @@ func (f *front) click(id int) {
 		if !ui.armed && (ui.active == nil || ui.mode == "试听") {
 			f.advance(nil, false)
 		}
+	case groupID:
+		f.popup = groupID
+		f.scroll = 0
 	case clearQueueID:
 		f.queue = nil
 	case theme, mini, speed, side, instrumentID, orderID:
@@ -579,6 +605,7 @@ func (f *front) init(inst uintptr) bool {
 	}
 	f.lib.dir = filepath.Join(root, "scores")
 	bad := f.lib.scan()
+	groupErr := f.loadGroups()
 	if len(os.Args) > 1 && !healthRun() {
 		f.add(os.Args[1:])
 	} else {
@@ -593,7 +620,9 @@ func (f *front) init(inst uintptr) bool {
 			f.page = f.resultPage(index)
 		}
 	}
-	if bad > 0 {
+	if groupErr != nil {
+		ui.state(groupErr.Error())
+	} else if bad > 0 {
 		ui.state(fmt.Sprintf("已跳过 %d 份无效曲谱", bad))
 	}
 	show.Call(f.h, 5)

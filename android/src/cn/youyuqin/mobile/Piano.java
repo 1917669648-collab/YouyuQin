@@ -149,7 +149,7 @@ public class Piano extends AccessibilityService {
   loading=false;scrub.setEnabled(true);title=name;songId=id;plan=frames;completed=index=0;duration=frames.get(frames.size()-1).end;position(0);
   getSharedPreferences("library",0).edit().putString("id",id).apply();
   text.setText(title);
-  if(next){begin();consumeNext=playing;}
+  if(next){begin();consumeNext=playing;}else playlist.resetPosition();
  }
  void haltPlayback(){
   if(loading){epoch++;loading=false;scrub.setEnabled(true);text.setText("已停止");return;}

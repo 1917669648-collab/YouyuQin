@@ -51,7 +51,7 @@ func (c canvas) action(p palette, id int, label string, x, y, w, h, bg, fg int, 
 		}
 		c.symbol(glyph, x, y, w, h, 12, fg)
 		return
-	case theme, mini, speed, side, instrumentID, orderID:
+	case theme, mini, speed, side, instrumentID, orderID, groupID:
 		c.text(label, x+3, y, w-22, h, 13, fg, 0, 1)
 		c.symbol(0xe70d, x+w-24, y, 17, h, 10, fg)
 		return

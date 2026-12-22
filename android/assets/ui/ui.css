@@ -42,3 +42,16 @@ select{font:inherit;width:100%;height:49px;background:white;border:0;color:var(-
 .song{padding:6px 3px;gap:2px}
 .upcoming{color:var(--a);font-size:12px;padding:1px 6px 9px}
 aside{max-height:70vh;overflow:auto;z-index:6}.mask{z-index:5}
+
+.section .groupPick{display:block;white-space:nowrap;max-width:24vw;overflow:hidden;text-overflow:ellipsis}
+.groupPick svg{vertical-align:middle;margin-right:4px}
+.song .heartBtn{width:33px;height:42px;padding:0;color:var(--low);flex:none}
+.song .heartBtn.accent{color:var(--a)}
+.song .heartBtn svg{width:17px;height:17px}
+.groupActions{padding:10px 0;border-block:1px solid var(--line)}
+.groupActions button,aside .between button{font-size:14px;flex-shrink:0}
+aside .cardline strong{overflow-wrap:anywhere}
+@media(max-width:370px){.section{gap:3px}.section .row{gap:5px}.section b{font-size:17px}.section .groupPick{max-width:20vw}.song .time{display:none}}
+
+.flow #mode{flex:1;justify-content:space-between;padding:0 7px;gap:1px;white-space:nowrap}
+.flow #mode svg{width:14px;flex:none}

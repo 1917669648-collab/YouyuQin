@@ -41,6 +41,8 @@ final class Backup {
    Archive.require(f.getName().matches(Archive.SONG));files.put(f.getName(),f);
   }
   int count=files.size();
+  Set<String> ids=new HashSet<>(files.keySet());ids.addAll(Arrays.asList(Main.SAMPLES));
+  Groups.read(prefs.getString(Groups.KEY,"")).exportTo(p,ids);
   if(!prefs.getString("photo","").isEmpty())files.put("cover.png",cover(app));
   Theme skin=new Theme(prefs.getAll());
   p.setProperty("jade",""+skin.jade);p.setProperty("sync",""+skin.sync);p.setProperty("hud",""+skin.hud);
@@ -57,7 +59,7 @@ final class Backup {
   try(InputStream in=new FileInputStream(zip);OutputStream out=app.getContentResolver().openOutputStream(uri,"wt")){
    Archive.copy(in,out,Archive.LIMIT+8*Archive.MB,null);
   }
-  return "备份完成 · "+count+" 份本地曲谱及收藏、主题、校准";
+  return "备份完成 · "+count+" 份本地曲谱及收藏、分组、主题、校准";
  }
  String merge(File tmp,Properties p)throws Exception{
   SharedPreferences.Editor lib=prefs.edit(),cal=piano.edit();
@@ -73,6 +75,11 @@ final class Backup {
     Song s=Song.read(id,Song.bytes(new FileInputStream(f)));Plan.frames(s.score(100));songs.add(f);
    }
   }
+  Set<String> ids=new HashSet<>(Arrays.asList(Main.SAMPLES));
+  for(File file:songs)ids.add(file.getName());
+  Groups groups=Groups.read(prefs.getString(Groups.KEY,""));
+  groups.merge(p,ids);
+  if(p.containsKey(Groups.KEY))lib.putString(Groups.KEY,groups.encode());
   for(String prefix:profiles){
    String[] dim=prefix.split("_");float[] points=new float[8];
    for(int i=0;i<8;i++){String k=prefix+"_"+i;points[i]=Float.parseFloat(p.getProperty(k));cal.putFloat(k,points[i]);}
@@ -101,7 +108,7 @@ final class Backup {
    for(File f:added)f.delete();
    rollback(piano,oldCal);rollback(prefs,oldLib);throw ex;
   }
-  return "恢复完成 · 新增 "+added.size()+" 份，重复 "+(songs.size()-added.size())+" 份，合并 "+stars+" 个收藏、"+profiles.size()+" 组校准";
+  return "恢复完成 · 新增 "+added.size()+" 份，重复 "+(songs.size()-added.size())+" 份，合并 "+stars+" 个收藏，现有 "+groups.sets.size()+" 个分组、"+profiles.size()+" 组校准";
  }
  static void rollback(SharedPreferences sp,Map<String,?> snapshot){
   SharedPreferences.Editor ed=sp.edit().clear();

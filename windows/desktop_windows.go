@@ -102,11 +102,14 @@ func (f *front) matches() []int {
 	var out []int
 	terms := strings.Fields(strings.ToLower(f.query))
 	for i, v := range f.lib.songs {
+		if f.groups.current != "" && !f.member(f.groups.current, i) {
+			continue
+		}
 		if f.instrument != "" && !hasInstrument(v.instrument, f.instrument) {
 			continue
 		}
 		if len(terms) > 0 {
-			hay := strings.ToLower(v.name + " " + v.instrument + " " + filepath.Base(v.path))
+			hay := strings.ToLower(songTitle(v))
 			ok := true
 			for _, word := range terms {
 				if !strings.Contains(hay, word) {
@@ -172,7 +175,7 @@ func (f *front) list(c canvas, p palette, region func(int, int, int, int, int) b
 	c.fill(621, 18, 305, 37, 10, p.surface)
 	c.symbol(0xe721, 625, 18, 32, 37, 15, p.dim)
 	region(searchFocus, 621, 18, 266, 37)
-	c.text("搜索", 659, 18, 34, 37, 13, p.dim, 0, 0)
+	c.text("曲名", 659, 18, 34, 37, 13, p.dim, 0, 0)
 	if f.query == "" {
 		c.text("Ctrl F", 871, 18, 44, 37, 12, p.dim, 0, 2)
 		region(searchFocus, 887, 18, 39, 37)
@@ -180,15 +183,20 @@ func (f *front) list(c canvas, p palette, region func(int, int, int, int, int) b
 	if f.query != "" {
 		b(clearID, 888, 20, 34, 32, "×", p.surface, p.ink)
 	}
-	c.text("#", 436, 66, 42, 23, 12, p.dim, 0, 1)
-	c.text("曲名", 483, 66, 200, 23, 12, p.dim, 0, 0)
+	c.text("喜欢", 436, 66, 42, 23, 12, p.dim, 0, 1)
+	group := f.groups.current
+	if group == "" {
+		group = allSongs
+	}
+	b(groupID, 480, 60, 181, 29, group, p.surface, p.ink)
 	filter := f.instrument
 	if filter == "" {
 		filter = "全部乐器"
 	}
-	b(instrumentID, 674, 60, 116, 29, filter, p.surface, p.ink)
-	c.text("下一首", 864, 66, 64, 23, 12, p.dim, 0, 1)
-	c.text("时长", 795, 66, 60, 23, 12, p.dim, 0, 2)
+	b(instrumentID, 668, 60, 104, 29, filter, p.surface, p.ink)
+	c.text("下一首", 875, 66, 50, 23, 12, p.dim, 0, 1)
+	c.text("时长", 773, 66, 52, 23, 12, p.dim, 0, 2)
+	c.text("分组", 833, 66, 40, 23, 12, p.dim, 0, 1)
 	for j := 0; j < rows; j++ {
 		k := f.page*rows + j
 		if k >= len(matches) {
@@ -197,25 +205,50 @@ func (f *front) list(c canvas, p palette, region func(int, int, int, int, int) b
 		i := matches[k]
 		song := f.lib.songs[i]
 		y := 93 + 42*j
-		hot := region(row+i, 432, y, 431, 40)
+		hot := region(row+i, 478, y, 353, 40)
 		ink := p.ink
 		if i == f.selected {
 			c.fill(432, y, 496, 40, 8, p.selected)
 			ink = p.accent
-			for a, v := range []int{8, 17, 12, 21, 9} {
-				c.fill(449+4*a, y+20-v/2, 2, v, 1, ink)
+			c.fill(432, y+10, 3, 20, 1, ink)
+		} else if hot {
+			c.fill(432, y, 496, 40, 8, p.surface)
+		}
+		heart, color := rune(0xeb51), p.dim
+		if region(likeBase+i, 436, y, 42, 40) {
+			color = p.accent
+			c.fill(439, y+4, 36, 32, 7, p.surface)
+		}
+		if f.member(liked, i) {
+			heart = 0xeb52
+			color = p.accent
+		}
+		c.symbol(heart, 436, y, 42, 40, 16, color)
+		color = p.dim
+		if region(assignBase+i, 832, y, 41, 40) {
+			color = p.accent
+			c.fill(835, y+4, 35, 32, 7, p.surface)
+		}
+		filled := false
+		for key := range f.groups.entries {
+			if key != liked && f.member(key, i) {
+				color = p.accent
+				filled = true
+				break
 			}
+		}
+		// A filled folder marks songs in at least one custom group.
+		c.fill(844, y+13, 8, 4, 1, color)
+		if filled {
+			c.fill(844, y+15, 17, 12, 2, color)
 		} else {
-			if hot {
-				c.fill(432, y, 496, 40, 8, p.surface)
-			}
-			c.text(fmt.Sprintf("%02d", k+1), 437, y, 42, 40, 14, p.dim, 4, 1)
+			c.fill(844, y+15, 17, 1, 0, color)
+			c.fill(844, y+15, 1, 12, 0, color)
+			c.fill(860, y+15, 1, 12, 0, color)
+			c.fill(844, y+26, 17, 1, 0, color)
 		}
-		name := song.name
-		if strings.Contains(name, "（"+song.instrument) {
-			name = strings.Split(name, "（"+song.instrument)[0]
-		}
-		width := 186
+		name := songTitle(song)
+		width := 180
 		for _, other := range f.lib.songs[:i] {
 			if other.sum == song.sum && other.name == song.name {
 				width = 142
@@ -224,19 +257,21 @@ func (f *front) list(c canvas, p palette, region func(int, int, int, int, int) b
 			}
 		}
 		c.text(name, 483, y, width, 40, 15, ink, boolFace(i == f.selected), 0)
-		c.text(song.instrument, 679, y, 113, 40, 13, p.dim, 0, 0)
-		c.text(fmtDur(song.duration), 797, y, 58, 40, 14, p.dim, 0, 2)
+		c.text(song.instrument, 671, y, 99, 40, 13, p.dim, 0, 0)
+		c.text(fmtDur(song.duration), 771, y, 54, 40, 14, p.dim, 0, 2)
 		label := "＋"
 		bg := p.surface
 		if pos := f.queuePos(i); pos >= 0 {
 			label = fmt.Sprintf("%d ×", pos+1)
 			bg = p.selected
 		}
-		b(queueBase+i, 871, y+5, 50, 30, label, bg, p.accent)
+		b(queueBase+i, 877, y+5, 44, 30, label, bg, p.accent)
 	}
 	if len(matches) == 0 {
 		label := "没有匹配的曲谱"
-		if f.query == "" && f.instrument == "" {
+		if f.query == "" && f.instrument == "" && f.groups.current != "" {
+			label = "分组为空，请回到全部分组添加曲谱"
+		} else if f.query == "" && f.instrument == "" {
 			label = "把 JSON 曲谱拖到这里"
 		}
 		c.text(label, 432, 175, 496, 60, 17, p.dim, 0, 1)

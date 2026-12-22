@@ -3,33 +3,41 @@
 为《原神》21 键乐器制作的本地曲谱播放器。导入 JSON 后可以先试听、调速、编辑延音，再用 Windows 键盘或 Android 触控演奏。无需登录。
 
 > [!IMPORTANT]
-> **老用户这次需要手动更新一次。** 旧版没有应用内更新入口。升级后，今后可在「设置 → 版本与更新」检查新版。
+> **Windows 0.9.1 和手机 1.2.1-test 已支持应用内更新。** 在「设置 → 版本与更新」检查新版，手机请包含测试版。没有该入口的旧版需要手动升级一次。
 >
-> - **Windows** 先备份原文件夹并退出幽鱼琴。[下载单独的 EXE](https://github.com/1917669648-collab/YouyuQin/releases/download/pc-0.9.1/YouyuQin-0.9.1-Windows-x64.exe)，改名为 `YouyuQin.exe`，只替换原目录中的同名程序。请勿用完整 ZIP 覆盖原目录。
-> - **Android** [下载 1.2.1-test APK](https://github.com/1917669648-collab/YouyuQin/releases/download/mobile-1.2.1-test/YouyuQinM-v1.2.1-test.apk)，保留旧应用，直接覆盖安装。**不要卸载或清除数据**。旧版有「一键备份」时先导出 ZIP，没有该入口时请保留原始 JSON。若签名冲突，请停止安装。
+> - **Windows** 先备份原文件夹并退出幽鱼琴。[下载单独的 EXE](https://github.com/1917669648-collab/YouyuQin/releases/download/pc-0.9.2/YouyuQin-0.9.2-Windows-x64.exe)，改名为 `YouyuQin.exe`，只替换原目录中的同名程序。请勿用完整 ZIP 覆盖原目录。
+> - **Android** [下载 1.3.0-test APK](https://github.com/1917669648-collab/YouyuQin/releases/download/mobile-1.3.0-test/YouyuQinM-v1.3.0-test.apk)，保留旧应用，直接覆盖安装。**不要卸载或清除数据**。旧版有「一键备份」时先导出 ZIP，没有该入口时请保留原始 JSON。若签名冲突，请停止安装。
 
 | 版本 | 下载 | 开始使用 |
 | --- | --- | --- |
-| Windows x64 · 0.9.1 | [便携版 ZIP，含 159 份曲谱](https://github.com/1917669648-collab/YouyuQin/releases/download/pc-0.9.1/YouyuQin-0.9.1-Windows-x64.zip) | 首次使用请解压到新目录，再运行 YouyuQin.exe |
-| Android 8.0+ · 幽鱼琴 M 1.2.1-test **测试版** | [下载签名 APK](https://github.com/1917669648-collab/YouyuQin/releases/download/mobile-1.2.1-test/YouyuQinM-v1.2.1-test.apk) | 支持应用内更新、备份恢复和拖动进度 |
+| Windows x64 · 0.9.2 | [便携版 ZIP，含 159 份曲谱](https://github.com/1917669648-collab/YouyuQin/releases/download/pc-0.9.2/YouyuQin-0.9.2-Windows-x64.zip) | 首次使用请解压到新目录，再运行 YouyuQin.exe |
+| Android 8.0+ · 幽鱼琴 M 1.3.0-test **测试版** | [下载签名 APK](https://github.com/1917669648-collab/YouyuQin/releases/download/mobile-1.3.0-test/YouyuQinM-v1.3.0-test.apk) | 支持应用内更新、备份恢复和拖动进度 |
 | Android 8.0+ · 幽鱼琴 M 1.0.1 稳定版 | [签名 APK](https://github.com/1917669648-collab/YouyuQin/releases/download/pc-0.7.4-mobile-1.0.1/YouyuQinM-v1.0.1.apk) | 安装后先试听，游戏触控需要无障碍服务 |
-| 曲库 | [单独下载 159 份曲谱](https://github.com/1917669648-collab/YouyuQin/releases/download/pc-0.9.1/YouyuQin-Scores.zip) | [按曲名和作者查找](scores/README.md) |
+| 曲库 | [单独下载 159 份曲谱](https://github.com/1917669648-collab/YouyuQin/releases/download/pc-0.9.2/YouyuQin-Scores.zip) | [按曲名和作者查找](scores/README.md) |
 
 [JSON 制谱教程](#怎样制作-json-曲谱) · [Dot 制谱提示词 V3.0](DOT.md) · [使用说明](GUIDE.md) · [源码构建与测试](BUILD.md) · [发布记录及 SHA-256](https://github.com/1917669648-collab/YouyuQin/releases) · [反馈问题](https://github.com/1917669648-collab/YouyuQin/issues)
 
 ## 应用内更新
 
-两端都能拖动进度，从指定位置开始演奏。手机端新增一键备份与恢复，可保存本地曲谱、收藏、主题、背景和校准。
+两端都能拖动进度，从指定位置开始演奏。手机端一键备份可保存本地曲谱、收藏、分组、主题、背景和校准。
 
 自动检查默认关闭。开启后，启动时每天最多检查一次，安装前仍需确认。电脑端默认只看正式版，手机测试版默认包含测试版。Windows 仅替换程序，启动检查失败时尝试回滚。Android 在应用内安装前自动备份，再由系统确认。上表的 1.0.1 稳定版不含这些新功能。
 
 [更新、备份和恢复](GUIDE.md#应用内更新) · [维护者发布流程](release/README.md)
 
+## 按曲名搜索，给歌曲分组
+
+搜索“风”可以找到《起风了》，不会因为曲谱标注了风物之诗琴而把《8 Letters》带进结果。找某件琴的曲谱，请用「全部乐器」。
+
+- 点爱心收藏，点曲目右侧的文件夹加入一个或多个分组。删除分组保留曲谱。
+- 电脑端从「全部分组」选择喜欢或自定义组。迁移曲库时请带上程序旁的 `groups.json`。[电脑端分组说明](windows/曲库与分组.md)
+- 手机端点「分组」选歌单，可叠加收藏、乐器、曲名和倒序。原有收藏沿用旧数据，同名分组恢复时合并成员。[手机端分组与播放](android/分组与播放.md)
+
 ## 筛选乐器，排好下一首
 
-Windows 0.9.1 和幽鱼琴 M 1.2.1-test 共用四种播放模式。先选「全部乐器」筛出手上的琴，再点曲目右侧的 **＋** 排歌。默认弹完一首就停，想连续演奏可选顺序播放、列表循环或单曲循环。
+Windows 0.9.2 和幽鱼琴 M 1.3.0-test 共用四种播放模式。先选「全部乐器」筛出手上的琴，再点曲目右侧的 **＋** 排歌。默认弹完一首就停，想连续演奏可选顺序播放、列表循环或单曲循环。
 
-| 操作 | Windows 0.9.1 | Android 1.2.1-test |
+| 操作 | Windows 0.9.2 | Android 1.3.0-test |
 | --- | --- | --- |
 | 试听下一首 | 主窗口按 K 或点「下一首」 | 点曲库底栏或演奏台的下一首 |
 | 游戏里切歌 | 打开乐器界面后按 K，设置中可改键或关闭 | 点悬浮条的下一首，收起后仍可用 |

@@ -90,7 +90,9 @@ public class Main extends Activity {
   if(full){
    JSONArray favorites=new JSONArray();
    for(Song item:library)if(prefs.getBoolean("star"+item.id,false))favorites.put(item.id);
-   post(obj("favorites",favorites).toString());
+   JSONArray groups=new JSONArray();
+   for(Map.Entry<String,Set<String>> e:groups().sets.entrySet())groups.put(obj("name",e.getKey(),"ids",new JSONArray(e.getValue())));
+   post(obj("favorites",favorites,"groups",groups).toString());
   }
   post("{\"state\":"+state+(full?",\"songs\":"+jsonList:"")+"}");
  }
@@ -149,6 +151,46 @@ public class Main extends Activity {
   if(id.equals(selected)&&plan!=null){silence();play(true);publish(false);return;}
   for(Song s:library)if(id.equals(s.id)){select(s,false,true);return;}
  }
+ Groups groups(){return Groups.read(prefs.getString(Groups.KEY,""));}
+ boolean exists(String id){for(Song s:library)if(s.id.equals(id))return true;return false;}
+ void saveGroups(Groups g){
+  prefs.edit().putString(Groups.KEY,g.encode()).apply();
+  publish(true);
+ }
+ void groupAction(String cmd,String group,String id){
+  if(!loaded||busy)return;
+  Groups g=groups();
+  if(!cmd.equals("groupNew")&&!g.sets.containsKey(group))return;
+  if(cmd.equals("groupToggle")){
+   if(exists(id)){g.toggle(group,id);saveGroups(g);}
+   return;
+  }
+  if(cmd.equals("groupDelete")){
+   new AlertDialog.Builder(this).setTitle("删除分组「"+group+"」？").setMessage("保留曲谱、收藏和其他分组。")
+    .setNegativeButton("取消",null).setPositiveButton("删除",(d,i)->{
+     if(busy)return;
+     Groups now=groups();now.sets.remove(group);saveGroups(now);
+    }).show();return;
+  }
+  boolean rename=cmd.equals("groupRename");
+  if(!rename&&!cmd.equals("groupNew"))return;
+  EditText field=new EditText(this);field.setSingleLine(true);field.setHint("分组名称，最多 24 字");
+  if(rename){field.setText(group);field.selectAll();}
+  boolean add=!rename&&!id.isEmpty();
+  AlertDialog dialog=new AlertDialog.Builder(this).setTitle(rename?"重命名分组":add?"新建分组并加入这首歌":"新建分组")
+   .setView(field).setNegativeButton("取消",null).setPositiveButton("保存",null).show();
+  dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+   if(busy){message("请等曲库处理完成");return;}
+   try{
+    String name=Groups.name(field.getText().toString());
+    Groups now=groups();now.create(name,rename?group:null);
+    if(add&&exists(id))now.toggle(name,id);
+    now.encode();
+    if(rename)post(obj("renamed",group,"to",name).toString());
+    saveGroups(now);dialog.dismiss();message(add?"已加入「"+name+"」":"已保存「"+name+"」");
+   }catch(IllegalArgumentException e){field.setError(error(e));}
+  });
+ }
  void handle(JSONObject msg)throws Exception{
   String cmd=msg.getString("cmd");int n=msg.optInt("n",-1);String id=msg.optString("id");
   if(cmd.startsWith("update")){updates.action(cmd);return;}
@@ -173,6 +215,11 @@ public class Main extends Activity {
    if(!restore)action.putExtra(Intent.EXTRA_TITLE,"YouyuQinM-"+new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",Locale.ROOT).format(new Date())+".zip");
    startActivityForResult(action,restore?11:10);return;
   }
+  if(cmd.startsWith("group")){groupAction(cmd,msg.optString("group"),id);return;}
+  if(cmd.equals("star")){
+   if(exists(id)){prefs.edit().putBoolean("star"+id,!prefs.getBoolean("star"+id,false)).apply();publish(true);}
+   return;
+  }
   if(cmd.equals("scope")){
    JSONArray ids=msg.getJSONArray("ids");Set<String> valid=new HashSet<>();
    for(Song item:library)valid.add(item.id);
@@ -193,7 +240,7 @@ public class Main extends Activity {
   }
   if(cmd.equals("select")||cmd.equals("remove")){
    for(Song s:library)if(s.id.equals(id)){
-    if(cmd.equals("select"))select(s,false);else remove(s);return;
+    if(cmd.equals("select")){playlist.resetPosition();select(s,false);}else remove(s);return;
    }
   }
   if(current==null)return;
@@ -203,7 +250,7 @@ public class Main extends Activity {
    speed=n;select(current,false,false,scaled);return;
   }
   if(!id.equals(selected))return;
-  if(cmd.equals("star")){prefs.edit().putBoolean("star"+selected,!prefs.getBoolean("star"+selected,false)).apply();publish(true);return;}
+
   if(plan==null){message(problem.isEmpty()?"曲谱加载中":problem);return;}
   switch(cmd){
    case "listen":
@@ -260,7 +307,7 @@ public class Main extends Activity {
  void remove(Song s){
   if(!s.id.startsWith("local-")){message("内置示例保留");return;}
   new AlertDialog.Builder(this).setTitle("从曲库移除？").setMessage(s.name+"\n不会删除原文件。")
-   .setPositiveButton("移除",(dialog,i)->{if(new File(Song.folder(this),s.id).delete()){prefs.edit().remove("star"+s.id).apply();reload();}else message("移除失败");}).setNegativeButton("取消",null).show();
+   .setPositiveButton("移除",(dialog,i)->{if(new File(Song.folder(this),s.id).delete()){Groups g=groups();g.removeSong(s.id);prefs.edit().remove("star"+s.id).putString(Groups.KEY,g.encode()).apply();reload();}else message("移除失败");}).setNegativeButton("取消",null).show();
  }
  void transfer(Uri uri,boolean restore){
   if(busy||armed()){message("请结束当前操作后重试");return;}
@@ -284,7 +331,7 @@ public class Main extends Activity {
  }
  void failed(Exception e){runOnUiThread(()->{if(!isDestroyed()){busy=false;publish(false);message(error(e));}});}
  void confirmRestore(Uri uri){new AlertDialog.Builder(this).setTitle("恢复幽鱼琴备份？")
-    .setMessage("合并曲谱和收藏，保留本机新增曲谱。主题、背景和相同屏幕规格的校准将使用备份设置。请仅恢复可信文件。")
+    .setMessage("合并曲谱和收藏，同名分组合并成员，保留本机新增曲谱和分组。主题、背景和相同屏幕规格的校准将使用备份设置。请仅恢复可信文件。")
     .setPositiveButton("恢复",(d,i)->transfer(uri,true)).setNegativeButton("取消",null).show();}
  @Override protected void onActivityResult(int req,int result,Intent data){
   super.onActivityResult(req,result,data);

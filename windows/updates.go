@@ -19,8 +19,8 @@ import (
 	"time"
 )
 
-const pcVersion = "0.9.1"
-const pcBuild = 901
+const pcVersion = "0.9.2"
+const pcBuild = 902
 const project = "1917669648-collab/YouyuQin"
 const releasesPage = "https://github.com/" + project + "/releases"
 const releaseIndex = "https://api.github.com/repos/" + project + "/releases?per_page=100"

@@ -12,8 +12,10 @@ func TestSearchAndBindings(t *testing.T) {
 	f := front{config: filepath.Join(t.TempDir(), "prefs.json")}
 	f.lib.songs = []song{{name: "卡农", instrument: "琴"}, {name: "Canon", path: "卡农.json"}, {name: "月"}}
 	f.query = "卡农"
-	eq(t, len(f.matches()), 2)
+	eq(t, len(f.matches()), 1)
 	f.query = "卡农 CAN"
+	eq(t, len(f.matches()), 0)
+	f.query = "CAN on"
 	eq(t, f.matches()[0], 1)
 	f.prefs.Bindings = defaultKeys
 	f.recording = 5
