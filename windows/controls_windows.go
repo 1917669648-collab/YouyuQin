@@ -51,7 +51,7 @@ func (c canvas) action(p palette, id int, label string, x, y, w, h, bg, fg int, 
 		}
 		c.symbol(glyph, x, y, w, h, 12, fg)
 		return
-	case theme, mini, speed, side, instrumentID, orderID, groupID:
+	case theme, mini, speed, side, instrumentID, orderID, toneID, groupID:
 		c.text(label, x+3, y, w-22, h, 13, fg, 0, 1)
 		c.symbol(0xe70d, x+w-24, y, 17, h, 10, fg)
 		return
@@ -116,6 +116,9 @@ func (f *front) transport(c canvas, p palette, b buttonFn) {
 	if title == "" {
 		title = "请选择曲谱"
 	}
+	if ui.dirty {
+		title = "未导出 · " + title
+	}
 	pos := ui.cue
 	if ui.active != nil {
 		pos = max(0, min(ui.active.pos(time.Now()), ui.score.Length))
@@ -136,15 +139,17 @@ func (f *front) transport(c canvas, p palette, b buttonFn) {
 		}
 		c.fill(x-r, yTrack-r, 2*r, 2*r, r, p.accent)
 	}
-	c.text("倍速", 434, 468, 42, 31, 13, p.dim, 0, 0)
-	b(speed, 476, 467, 94, 32, speeds[combo(ui.speedBox)], p.surface, p.ink)
-	c.text("启停键", 590, 468, 53, 31, 13, p.dim, 0, 0)
-	b(side, 643, 467, 117, 32, keyLabel(int(ui.sideVK)), p.surface, p.ink)
-	editLabel := "延音编辑"
+	b(speed, 434, 467, 86, 32, speeds[combo(ui.speedBox)], p.surface, p.ink)
+	b(toneID, 528, 467, 154, 32, f.toneLabel(), p.selected, p.accent)
+	c.text("启停", 692, 467, 33, 32, 13, p.dim, 0, 0)
+	b(side, 728, 467, 96, 32, keyLabel(int(ui.sideVK)), p.surface, p.ink)
+	editLabel := "工作室"
+	editID := studioOpen
 	if f.editing {
 		editLabel = "返回曲库"
+		editID = edit
 	}
-	b(edit, 805, 467, 121, 32, editLabel, p.surface, p.ink)
+	b(editID, 832, 467, 94, 32, editLabel, p.surface, p.ink)
 	preview, action := "试听", "开始游戏演奏"
 	if ui.active != nil && ui.mode == "试听" {
 		preview = "暂停"
@@ -175,9 +180,24 @@ func (f *front) transport(c canvas, p palette, b buttonFn) {
 
 	if f.hover == seekID && !f.dragging && (!busy() || ui.mode != "游戏演奏") {
 		status = "拖动可选演奏起点，松开后点试听或开始游戏演奏"
+		if ui.active != nil && ui.mode == "试听" {
+			status = "拖动定位 · 松开后继续试听"
+		}
 	}
 	if len(f.queue) > 0 && (strings.HasPrefix(ui.last, "曲谱已加载") || ui.last == "演奏完成" || ui.active != nil && !ui.armed) {
 		status += "   ·   待播 " + f.lib.songs[f.queue[0]].name
 	}
-	c.text(status, 434, 562, 492, 30, 12, p.dim, 0, 0)
+	width := 492
+	if !ui.armed && (ui.active == nil || ui.mode == "试听") {
+		status = f.soundStatus(status)
+		if f.tone().rows == 2 {
+			label := "原键 · 点此折叠"
+			if f.prefs.FoldPreview {
+				label = "已折叠 · 切回原键"
+			}
+			b(foldID, 788, 563, 138, 27, label, p.surface, p.accent)
+			width = 348
+		}
+	}
+	c.text(status, 434, 562, width, 30, 12, p.dim, 0, 0)
 }

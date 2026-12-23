@@ -194,7 +194,7 @@ func (e *editor) extend(key byte, idx int, ms int) (Score, error) {
 	// Remove only this key from the original release. A simultaneous release
 	// can carry several other keys, which remain at their original timestamp.
 	ts := append([]editToken(nil), e.tokens...)
-	ts[sp.release].token = strings.ReplaceAll(ts[sp.release].token, string(key), "")
+	ts[sp.release].token = withoutKey(ts[sp.release].token, key)
 	ts = append(ts, editToken{nextOff, "U" + string(key)})
 	sort.SliceStable(ts, func(i, j int) bool { return ts[i].tick < ts[j].tick })
 	data, err := e.scoreJSON(ts, "")
@@ -210,4 +210,9 @@ func (e *editor) extend(key byte, idx int, ms int) (Score, error) {
 	}
 	e.tokens = ts
 	return score, nil
+}
+
+// D and U are both action prefixes and valid pitches. Strip only the pitch.
+func withoutKey(token string, k byte) string {
+	return token[:1] + strings.ReplaceAll(token[1:], string(k), "")
 }

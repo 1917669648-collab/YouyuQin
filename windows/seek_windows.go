@@ -27,7 +27,14 @@ func trackTime(x, left, width int, length time.Duration) time.Duration {
 }
 func (f *front) dragTo(x int) {
 	ui.cue = trackTime(x, px(434), px(492), ui.score.Length)
-	ui.state("已定位 " + seekTime(ui.cue, ui.score.Length) + "   ·   点试听或开始游戏演奏")
+	hint := "点试听或开始游戏演奏"
+	if f.audio.resume && f.dragging {
+		hint = "松开继续试听"
+		if f.audio.paused {
+			hint = "松开保持暂停"
+		}
+	}
+	ui.state("已定位 " + seekTime(ui.cue, ui.score.Length) + "   ·   " + hint)
 	f.invalidate()
 }
 

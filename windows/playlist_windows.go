@@ -132,7 +132,7 @@ func modifiedKey() bool {
 }
 func (f *front) gameNext() bool {
 	k := f.prefs.Bindings[5]
-	if k == 0 || !f.nextEdge.press(mouseDown(uintptr(k))) || f.settings || f.editing || f.dragging || ui.armed || modifiedKey() {
+	if k == 0 || !f.nextEdge.press(mouseDown(uintptr(k))) || f.popup != 0 || f.settings || f.editing || f.dragging || ui.armed || modifiedKey() {
 		return false
 	}
 	if ui.active != nil {

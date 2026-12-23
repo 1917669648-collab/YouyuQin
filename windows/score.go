@@ -177,7 +177,14 @@ type output interface {
 	Apply(string, bool) error
 	Close()
 }
+
+// Timeline outputs render key events on their own audio clock.
+type timelineOutput interface {
+	progress() (frames int, done bool, err error)
+	setPaused(bool) error
+}
 type Player struct {
+	loopA, loopB      time.Duration
 	offset            time.Duration
 	prime             bool
 	score             Score
@@ -191,6 +198,18 @@ func play(s Score, o output, speed int, now time.Time) *Player {
 	return &Player{score: spaceRepeats(s, speed), out: o, speed: speed, started: now}
 }
 func (p *Player) pos(now time.Time) time.Duration {
+	if o, ok := p.out.(timelineOutput); ok {
+		frames, _, _ := o.progress()
+		if p.loopB > p.loopA {
+			a, b := frameAt(p.loopA, p.speed), frameAt(p.loopB, p.speed)
+			frame := frameAt(p.offset, p.speed) + frames
+			if frame >= b {
+				frame = a + (frame-b)%(b-a)
+			}
+			return max(p.loopA, atFrame(frame, p.speed))
+		}
+		return min(p.score.Length, p.offset+atFrame(frames, p.speed))
+	}
 	if !p.pausedAt.IsZero() {
 		now = p.pausedAt
 	}
@@ -226,6 +245,18 @@ func (p *Player) heldKeys() string {
 	return s.String()
 }
 func (p *Player) pause(now time.Time) error {
+	if o, ok := p.out.(timelineOutput); ok {
+		pause := p.pausedAt.IsZero()
+		if err := o.setPaused(pause); err != nil {
+			return err
+		}
+		if pause {
+			p.pausedAt = now
+		} else {
+			p.pausedAt = time.Time{}
+		}
+		return nil
+	}
 	if !p.out.Ready() {
 		return errors.New("目标窗口已切走，播放停止")
 	}
@@ -255,12 +286,25 @@ func (p *Player) stop() {
 	p.held = [256]bool{}
 }
 func (p *Player) step(now time.Time) (bool, error) {
+	if o, ok := p.out.(timelineOutput); ok {
+		_, done, err := o.progress()
+		return done, err
+	}
 	if !p.out.Ready() {
 		return false, errors.New("目标窗口已切走，播放停止")
 	}
 	elapsed := p.pos(now)
 	if !p.pausedAt.IsZero() {
 		return false, nil
+	}
+	if p.loopB > p.loopA && elapsed >= p.loopB {
+		if ks := p.heldKeys(); ks != "" && !p.prime {
+			if err := p.out.Apply(ks, false); err != nil {
+				return false, err
+			}
+		}
+		elapsed = p.loopA + (elapsed-p.loopB)%(p.loopB-p.loopA)
+		p.locate(elapsed, now)
 	}
 	if p.prime {
 		p.prime = false

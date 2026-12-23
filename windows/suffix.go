@@ -149,7 +149,7 @@ func compileSustain(src []byte) ([]byte, bool, error) {
 			if to <= from {
 				continue
 			}
-			ts[s.up].token = strings.ReplaceAll(ts[s.up].token, string(key), "")
+			ts[s.up].token = withoutKey(ts[s.up].token, key)
 			ts = append(ts, editToken{to, "U" + string(key)})
 		}
 	}

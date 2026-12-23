@@ -73,6 +73,11 @@ func (lib *library) add(path string) (int, bool, error) {
 	}
 	for i, x := range lib.songs {
 		if v.sum == x.sum {
+			// The library snapshot may predate a deletion or an external edit.
+			live, err := readScoreFile(x.path)
+			if err != nil || sha256.Sum256(live) != v.sum {
+				continue
+			}
 			return i, false, nil
 		}
 	}
@@ -110,12 +115,15 @@ func (lib *library) add(path string) (int, bool, error) {
 }
 
 type preferences struct {
-	Background         bool
-	Bindings           [6]int
-	Order              int
-	Theme, Overlay     int `json:"-"`
-	MainSkin, MiniSkin string
-	Selected           string
+	MainRate, StudioRate int
+	PreviewTone          string `json:",omitempty"`
+	FoldPreview          bool   `json:",omitempty"`
+	Background           bool
+	Bindings             [6]int
+	Order                int
+	Theme, Overlay       int `json:"-"`
+	MainSkin, MiniSkin   string
+	Selected             string
 }
 
 func (p preferences) skin() int {

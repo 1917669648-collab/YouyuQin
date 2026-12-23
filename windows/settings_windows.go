@@ -102,6 +102,13 @@ func (f *front) keyDown(k int) {
 		}
 		return
 	}
+	if f.roll.open {
+		f.rollKey(k)
+		return
+	}
+	if modifiedKey() {
+		return
+	}
 	if f.editing && (k == f.prefs.Bindings[0] || k == f.prefs.Bindings[1]) {
 		if k == f.prefs.Bindings[0] {
 			f.noteStep(-1)

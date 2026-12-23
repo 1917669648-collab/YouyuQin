@@ -16,3 +16,7 @@ background.img
 .idea/
 .vscode/
 *.log
+
+preview-banks/
+*.yyqpcm
+groups.json

@@ -10,7 +10,10 @@ import (
 )
 
 type front struct {
+	studioSpeed  int
+	roll         rollState
 	groups       groupState
+	audio        previewState
 	lastProgress time.Time
 	dragging     bool
 	instrument   string
@@ -81,18 +84,22 @@ func (f *front) draw(c canvas) {
 		f.settingsPanel(c, p, button)
 		return
 	}
-	if f.editing {
-		f.notePanel(c, p, button)
+	if f.roll.open {
+		f.drawRoll(c, p, button)
 	} else {
-		f.list(c, p, region, button)
+		if f.editing {
+			f.notePanel(c, p, button)
+		} else {
+			f.list(c, p, region, button)
+		}
+		region(seekID, 426, 443, 508, 22)
+		f.transport(c, p, button)
 	}
-	region(seekID, 426, 443, 508, 22)
-	f.transport(c, p, button)
 	if f.popup != 0 {
 		labels, cur, x, y := f.options()
 		n := min(f.menuRows(), len(labels))
 		width := 154
-		if f.popup == groupID || f.popup == assignID {
+		if f.popup == groupID || f.popup == assignID || f.popup == toneID {
 			width = 240
 		}
 		if f.popup == noteTime {
@@ -187,6 +194,9 @@ func (f *front) add(paths []string) {
 	f.invalidate()
 }
 func (f *front) menuRows() int {
+	if f.popup == toneID {
+		return len(timbres)
+	}
 	if f.popup == groupID || f.popup == assignID {
 		return 12
 	}
@@ -199,6 +209,11 @@ func (f *front) options() ([]string, int, int, int) {
 	switch f.popup {
 	case groupID, assignID:
 		return f.groupOptions()
+	case toneID:
+		if f.roll.open {
+			return f.toneOptions(), timbreIndex(f.prefs.PreviewTone), 398, 63
+		}
+		return f.toneOptions(), timbreIndex(f.prefs.PreviewTone), 528, 48
 	case instrumentID:
 		labels, cur := f.instruments()
 		return labels, cur, 670, 91
@@ -211,9 +226,12 @@ func (f *front) options() ([]string, int, int, int) {
 	case mini:
 		return hudThemes, f.prefs.Overlay, 610, 2
 	case speed:
-		return speeds, combo(ui.speedBox), 475, 347
+		if f.roll.open {
+			return speeds, f.studioSpeed - 1, 292, 63
+		}
+		return speeds, combo(ui.speedBox), 434, 347
 	default:
-		return sides, combo(ui.sideBox), 643, 347
+		return sides, combo(ui.sideBox), 699, 347
 	}
 }
 func (f *front) selectOption(id int) {
@@ -231,6 +249,9 @@ func (f *front) selectOption(id int) {
 	switch kind {
 	case groupID, assignID:
 		f.groupSelect(kind, i, labels)
+		return
+	case toneID:
+		f.changeTone(timbres[i].id, f.prefs.FoldPreview)
 		return
 	case instrumentID:
 		f.instrument = ""
@@ -258,8 +279,36 @@ func (f *front) selectOption(id int) {
 	case mini:
 		f.prefs.Overlay = i
 	case speed:
-		if !busy() {
+		if f.roll.open {
+			if ui.active != nil && i != f.studioSpeed-1 {
+				if err := ui.retime(f, []int{75, 100, 125}[i]); err != nil {
+					f.audio.lastErr = err.Error()
+					return
+				}
+			}
+			f.studioSpeed = i + 1
+			f.prefs.StudioRate = i + 1
+			if f.config != "" {
+				f.persist()
+			}
+			return
+		}
+		if ui.active != nil && ui.mode == "试听" && !ui.armed && i != combo(ui.speedBox) {
+			if err := ui.retime(f, []int{75, 100, 125}[i]); err != nil {
+				f.audio.lastErr = err.Error()
+				return
+			}
 			sendMessage.Call(ui.speedBox, cbSetCurSel, arg(i), 0)
+			f.prefs.MainRate = i + 1
+			if f.config != "" {
+				f.persist()
+			}
+		} else if !busy() {
+			sendMessage.Call(ui.speedBox, cbSetCurSel, arg(i), 0)
+			f.prefs.MainRate = i + 1
+			if f.config != "" {
+				f.persist()
+			}
 		}
 		return
 	case side:
@@ -289,6 +338,9 @@ func (f *front) click(id int) {
 	}
 	if f.popup != 0 {
 		f.selectOption(id)
+		return
+	}
+	if !f.settings && f.studioClick(id) {
 		return
 	}
 	if f.editing && f.noteClick(id) {
@@ -334,8 +386,16 @@ func (f *front) click(id int) {
 		f.scroll = 0
 	case clearQueueID:
 		f.queue = nil
-	case theme, mini, speed, side, instrumentID, orderID:
-		if busy() && (id == speed || id == side) {
+	case foldID:
+		f.changeTone(f.prefs.PreviewTone, !f.prefs.FoldPreview)
+	case theme, mini, speed, side, instrumentID, orderID, toneID:
+		if id == toneID && (ui.armed || ui.active != nil && ui.mode != "试听") {
+			return
+		}
+		if id == toneID {
+			f.scanBanks()
+		}
+		if busy() && (id == side || id == speed && (ui.armed || ui.mode != "试听")) {
 			ui.state("请先停止播放")
 			return
 		}
@@ -347,12 +407,14 @@ func (f *front) click(id int) {
 		labels, cur, _, _ := f.options()
 		f.scroll = min(cur, max(0, len(labels)-f.menuRows()))
 	case listen:
+		f.audio.lastErr = ""
 		if ui.active != nil {
 			ui.toggle()
 		} else {
 			ui.start(false)
 		}
 	case perform:
+		f.audio.lastErr = ""
 		if ui.active != nil && ui.mode == "试听" {
 			pos := ui.active.pos(time.Now())
 			ui.halt("已停止")
@@ -366,8 +428,13 @@ func (f *front) click(id int) {
 			ui.start(true)
 		}
 	case stop:
+		f.audio.lastErr = ""
 		ui.halt("已停止")
 	case edit:
+		if f.roll.open {
+			f.leaveStudio(false)
+			return
+		}
 		if ui.edit != nil {
 			f.editing = !f.editing
 			if f.editing {
@@ -406,6 +473,9 @@ func dropped(h uintptr) []string {
 	return paths
 }
 func frontProc(h uintptr, m uint32, w, l uintptr) uintptr {
+	if home.roll.open && !home.settings && home.popup == 0 && home.rollMouse(h, m, w, l) {
+		return 0
+	}
 	switch m {
 	case wmCommand:
 		if w&65535 == searchID && w>>16 == 0x300 {
@@ -425,6 +495,7 @@ func frontProc(h uintptr, m uint32, w, l uintptr) uintptr {
 		return 0
 	case 0x1f, 0x215:
 		if home.dragging {
+			home.audio.resume = false
 			home.dragging = false
 			home.invalidate()
 			if m == 0x1f {
@@ -438,6 +509,7 @@ func frontProc(h uintptr, m uint32, w, l uintptr) uintptr {
 			if ui.active != nil && ui.mode != "试听" {
 				return 0
 			}
+			home.audio.captureSeek(ui.active)
 			ui.halt("定位")
 			home.dragging = true
 			win("SetCapture", h)
@@ -457,7 +529,7 @@ func frontProc(h uintptr, m uint32, w, l uintptr) uintptr {
 			}
 			home.bind(k)
 			home.invalidate()
-		} else if home.prefs.Bindings[5] != 0 && (m == 0x207 && home.prefs.Bindings[5] == 4 || m == 0x20b && home.prefs.Bindings[5] == 4+int(w>>16)) && !home.settings && home.popup == 0 && !modifiedKey() {
+		} else if home.prefs.Bindings[5] != 0 && (m == 0x207 && home.prefs.Bindings[5] == 4 || m == 0x20b && home.prefs.Bindings[5] == 4+int(w>>16)) && !home.settings && !home.editing && home.popup == 0 && !modifiedKey() {
 			home.click(playNextID)
 		}
 		return 1
@@ -480,6 +552,7 @@ func frontProc(h uintptr, m uint32, w, l uintptr) uintptr {
 			if m == 0x202 {
 				home.dragging = false
 				win("ReleaseCapture")
+				home.finishSeek()
 				home.invalidate()
 			}
 			return 0
@@ -551,6 +624,11 @@ func frontProc(h uintptr, m uint32, w, l uintptr) uintptr {
 			return 0
 		}
 		if paths := dropped(w); len(paths) > 0 {
+			if home.roll.open {
+				ui.state("请先返回曲库再导入")
+				home.invalidate()
+				return 0
+			}
 			if home.editing && !busy() {
 				home.click(edit)
 			}
@@ -589,6 +667,13 @@ func (f *front) init(inst uintptr) bool {
 	f.config = filepath.Join(root, "preferences.json")
 	loadSkins(filepath.Join(root, "themes"))
 	f.prefs.load(f.config)
+	if rate := f.prefs.MainRate; rate >= 1 && rate <= 3 {
+		sendMessage.Call(ui.speedBox, cbSetCurSel, arg(rate-1), 0)
+	}
+	if rate := f.prefs.StudioRate; rate >= 1 && rate <= 3 {
+		f.studioSpeed = rate
+	}
+	f.scanBanks()
 	f.useIcon()
 	f.restoreBindings()
 	f.setupSearch(inst)

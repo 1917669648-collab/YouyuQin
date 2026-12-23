@@ -273,8 +273,8 @@ func songTitle(v song) string {
 			z += start
 			info := s[start:z]
 			pos = z + len(pair[1])
-			for _, instrument := range []string{"风物之诗琴", "镜花之琴", "老旧的诗琴", "晚风圆号", "悠可琴", "余音", "跃律琴", "谐律键琴", "沃雅妮莎"} {
-				if strings.Contains(info, instrument) {
+			for _, t := range timbres {
+				if t.rows > 0 && strings.Contains(info, t.name) {
 					s = s[:a] + s[pos:]
 					pos = a
 					break

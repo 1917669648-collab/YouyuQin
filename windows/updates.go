@@ -15,12 +15,13 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
 
-const pcVersion = "0.9.2"
-const pcBuild = 902
+const pcVersion = "1.0.2"
+const pcBuild = 1002
 const project = "1917669648-collab/YouyuQin"
 const releasesPage = "https://github.com/" + project + "/releases"
 const releaseIndex = "https://api.github.com/repos/" + project + "/releases?per_page=100"
@@ -139,7 +140,7 @@ func findPC(test bool, fetch func(string, int64) ([]byte, error), pub string) (*
 			return nil, invalidUpdate
 		}
 		seen[r.Prerelease] = true
-		if m.Min <= 10 && m.Build > pcBuild && (best == nil || m.Build > best.Build) {
+		if canUpgrade(m) && (best == nil || m.Build > best.Build) {
 			best = m
 		}
 	}
@@ -157,4 +158,41 @@ func verifyProgram(path string, m *updateInfo) error {
 		return invalidUpdate
 	}
 	return nil
+}
+
+// Both the update dialog and the detached installer must reject older
+// release lines, even if a maintenance release has a larger build number.
+func canUpgrade(m *updateInfo) bool {
+	return newerPC(m, pcVersion, pcBuild)
+}
+func newerPC(m *updateInfo, version string, build int) bool {
+	if m == nil || m.Min > 10 || m.Build <= build {
+		return false
+	}
+	parse := func(s string) ([3]uint64, bool) {
+		var v [3]uint64
+		parts := strings.Split(strings.TrimSuffix(s, "-test"), ".")
+		if len(parts) != 3 {
+			return v, false
+		}
+		for i, x := range parts {
+			n, e := strconv.ParseUint(x, 10, 32)
+			if e != nil {
+				return v, false
+			}
+			v[i] = n
+		}
+		return v, true
+	}
+	next, ok := parse(m.Version)
+	current, valid := parse(version)
+	if !ok || !valid {
+		return false
+	}
+	for i := range next {
+		if next[i] != current[i] {
+			return next[i] > current[i]
+		}
+	}
+	return strings.HasSuffix(version, "-test") && !strings.HasSuffix(m.Version, "-test")
 }

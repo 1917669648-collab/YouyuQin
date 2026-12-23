@@ -22,7 +22,7 @@ func TestReleasePolicy(t *testing.T) {
 	}
 	der, _ := x509.MarshalPKIXPublicKey(&key.PublicKey)
 	pub := base64.StdEncoding.EncodeToString(der)
-	m := updateInfo{Platform: "windows", Asset: "YouyuQin.exe", Version: "1.0.0-test", Tag: "pc-1.0.0-test", Channel: "test", Min: 10, Build: pcBuild + 1, Size: 1, SHA256: fmt.Sprintf("%x", sha256.Sum256(nil))}
+	m := updateInfo{Platform: "windows", Asset: "YouyuQin.exe", Version: "99.1.0-test", Tag: "pc-99.1.0-test", Channel: "test", Min: 10, Build: pcBuild + 1, Size: 1, SHA256: fmt.Sprintf("%x", sha256.Sum256(nil))}
 	sign := func() []byte {
 		data, _ := json.Marshal(m)
 		h := sha256.Sum256(data)
@@ -30,7 +30,7 @@ func TestReleasePolicy(t *testing.T) {
 		doc, _ := json.Marshal(struct{ Data, Signature []byte }{data, sig})
 		return doc
 	}
-	index := []byte(`[{"tag_name":"mobile-9.0.0"},{"tag_name":"pc-1.0.0-test","prerelease":true,"assets":[{"name":"yyq-windows.json"},{"name":"YouyuQin.exe"}]}]`)
+	index := []byte(`[{"tag_name":"mobile-9.0.0"},{"tag_name":"pc-99.1.0-test","prerelease":true,"assets":[{"name":"yyq-windows.json"},{"name":"YouyuQin.exe"}]}]`)
 	fetch := func(path string, _ int64) ([]byte, error) {
 		if path == releaseIndex {
 			return index, nil
@@ -92,7 +92,7 @@ func TestUpgradeRetainsLibrary(t *testing.T) {
 					t.Fatal(p, e, string(b))
 				}
 			}
-			files := []string{"scores/我的曲谱.json", "preferences.json", "background.img", "themes/custom.json", "updates.json"}
+			files := []string{"scores/我的曲谱.json", "preferences.json", "background.img", "themes/custom.json", "updates.json", "groups.json", "preview-banks/Lyre.yyqpcm"}
 			for _, f := range files {
 				write(filepath.Join(root, f), f)
 			}
@@ -119,5 +119,26 @@ func TestUpgradeRetainsLibrary(t *testing.T) {
 				assert(filepath.Join(root, f), f)
 			}
 		})
+	}
+}
+
+func TestLocalUpdateOffer(t *testing.T) {
+	for _, tc := range []struct {
+		version string
+		build   int
+		want    bool
+	}{
+		{"0.9.2", 902, false}, {"0.9.3", 1000, false}, {"1.0.0", 999, false},
+		{"1.0.0", 1000, true}, {"1.1.0", 1001, true},
+	} {
+		if got := newerPC(&updateInfo{Version: tc.version, Build: tc.build, Min: 10}, "1.0.0-test", 999); got != tc.want {
+			t.Errorf("%s build %d: %v", tc.version, tc.build, got)
+		}
+	}
+	if newerPC(&updateInfo{Version: "1.0.0-test", Build: 1001, Min: 10}, "1.0.0", 1000) {
+		t.Fatal("stable to older test")
+	}
+	if pcBuild <= 902 {
+		t.Fatal("local build below public release")
 	}
 }

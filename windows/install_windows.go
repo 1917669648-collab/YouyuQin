@@ -203,7 +203,7 @@ func installPC() error {
 		return e
 	}
 	m, e := unseal(doc, publicKey)
-	if e != nil || m.Build <= pcBuild || m.Min > 10 {
+	if e != nil || !canUpgrade(m) {
 		return invalidUpdate
 	}
 	return replacePC(dst, dir, m, launchAndCheck)

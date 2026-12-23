@@ -3,8 +3,10 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -318,7 +320,11 @@ func (a *app) buttons() {
 	enable.Call(a.saveButton, boolarg(canEdit && (a.dirty || a.edit.annotated)))
 }
 func (a *app) halt(s string) {
-	a.cue = 0
+	if home.roll.open && a == &ui {
+		home.roll.cue = 0
+	} else {
+		a.cue = 0
+	}
 	if a.active != nil {
 		a.active.stop()
 		if g, ok := a.active.out.(*gameOut); ok && g.remaining() != "" {
@@ -341,7 +347,7 @@ func (a *app) toggle() {
 	if a.active.pausedAt.IsZero() {
 		a.state("已继续")
 	} else {
-		a.state("已暂停；点击「试听暂停 / 继续」恢复")
+		a.state("试听已暂停 · 点继续恢复")
 	}
 }
 func fmtDur(d time.Duration) string {
@@ -352,7 +358,10 @@ func fmtDur(d time.Duration) string {
 	return fmt.Sprintf("%02d:%02d", s/60, s%60)
 }
 func (a *app) updateScore(s Score) {
-	a.cue = 0
+	home.audio.lastErr = ""
+	if !home.roll.open || a != &ui {
+		a.cue = 0
+	}
 	a.score = s
 	put(a.title, s.Name)
 	put(a.info, fmt.Sprintf("建议乐器：%s　　时长：%s", s.Instrument, fmtDur(s.Length)))
@@ -366,7 +375,7 @@ func (a *app) allowDiscard() bool {
 	if home.h != 0 && win("IsWindowVisible", owner) == 0 {
 		owner = home.h
 	}
-	r, _, _ := user32.NewProc("MessageBoxW").Call(owner, uintptr(unsafe.Pointer(u("延音修改还没另存。确定放弃这些修改吗？"))), uintptr(unsafe.Pointer(u("幽鱼琴 · 未保存的修改"))), 0x00000134)
+	r, _, _ := user32.NewProc("MessageBoxW").Call(owner, uintptr(unsafe.Pointer(u("曲谱修改还没另存。确定放弃这些修改吗？"))), uintptr(unsafe.Pointer(u("幽鱼琴 · 未保存的修改"))), 0x00000134)
 	return r == 6
 }
 func (a *app) setScore(p string) bool {
@@ -455,7 +464,7 @@ func (a *app) extendNote() {
 	a.state(fmt.Sprintf("%c 键第 %d 个音已延长，可试听；点「另存兼容 JSON」保留", key, sel+1))
 }
 func (a *app) saveScore() {
-	if a.edit == nil || (!a.dirty && !a.edit.annotated) || a.armed || a.active != nil {
+	if a.edit == nil || (!home.roll.open && !a.dirty && !a.edit.annotated) || a.armed || a.active != nil {
 		return
 	}
 	var buf [32768]uint16
@@ -469,14 +478,18 @@ func (a *app) saveScore() {
 	if len(runes) > 120 {
 		runes = runes[:120]
 	}
-	suggested, _ := syscall.UTF16FromString(string(runes) + "（延音）.json")
+	suffix, title := "（延音）.json", "另存延音曲谱"
+	if home.roll.open {
+		suffix, title = "（工作室）.json", "导出完整曲谱 · 兼容 JSON"
+	}
+	suggested, _ := syscall.UTF16FromString(string(runes) + suffix)
 	copy(buf[:], suggested)
 	filter := []uint16{'J', 'S', 'O', 'N', 0, '*', '.', 'j', 's', 'o', 'n', 0, 0}
 	host := home.h
 	if host == 0 {
 		host = a.win
 	}
-	data := openName{Owner: host, Filter: &filter[0], FilterIndex: 1, File: &buf[0], MaxFile: uint32(len(buf)), Title: u("另存延音曲谱"), Flags: 0x80000 | 0x800 | 0x8, DefaultExt: u("json")}
+	data := openName{Owner: host, Filter: &filter[0], FilterIndex: 1, File: &buf[0], MaxFile: uint32(len(buf)), Title: u(title), Flags: 0x80000 | 0x800 | 0x8, DefaultExt: u("json")}
 	data.Size = uint32(unsafe.Sizeof(data))
 	ok, _, _ := saveFile.Call(pptr(unsafe.Pointer(&data)))
 	runtime.KeepAlive(buf)
@@ -494,26 +507,11 @@ func (a *app) saveScore() {
 		return
 	}
 	bn := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-	b, err := a.edit.scoreJSON(a.edit.tokens, bn)
-	if err != nil {
-		a.state("无法生成延音曲谱")
+	if err := a.edit.exportCopy(path, bn); err != nil {
+		a.state(err.Error())
 		return
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-	if err != nil {
-		a.state("无法新建文件；请选一个尚未使用的文件名")
-		return
-	}
-	_, err = f.Write(b)
-	cl := f.Close()
-	if err != nil || cl != nil {
-		a.state("另存失败，请换个文件名重试")
-		return
-	}
-	a.dirty = false
-	a.edit.annotated = false
-	a.updateScore(Score{bn, a.score.Instrument, a.score.Events, a.score.Length})
-	home.selected = -1
+	a.adoptCopy(bn)
 	a.state("已另存：" + filepath.Base(path))
 }
 func (a *app) openScore() {
@@ -554,21 +552,21 @@ func (a *app) launch(out output, now time.Time) {
 	a.cue = 0
 }
 func (a *app) start(game bool) {
-	if home.dragging {
+	if home.dragging || game && (home.editing || home.settings || home.popup != 0) {
 		return
 	}
 	if a.armed || a.active != nil || len(a.score.Events) == 0 {
 		return
 	}
 	a.speed = a.getSpeed()
+	if home.roll.open && home.studioSpeed > 0 {
+		a.speed = []int{75, 100, 125}[home.studioSpeed-1]
+	}
 	if !game {
-		syn, err := newSynth()
-		if err != nil {
+		if err := a.beginPreview(&home, nil); err != nil {
 			a.state(err.Error())
 			return
 		}
-		a.launch(syn, time.Now())
-		a.mode = "试听"
 	} else {
 		hud.output = nil
 		a.deadline = time.Now().Add(7 * time.Second)
@@ -602,7 +600,7 @@ func (a *app) chooseSide() {
 	}
 }
 func (a *app) sideTick(now time.Time) {
-	if a.sideVK == 0 || !a.sideEdge.press(mouseDown(a.sideVK)) || home.settings || home.dragging {
+	if a.sideVK == 0 || !a.sideEdge.press(mouseDown(a.sideVK)) || home.editing || home.settings || home.dragging || home.popup != 0 || modifiedKey() || home.h != 0 && win("IsWindowEnabled", home.h) == 0 {
 		return
 	}
 	if win("GetForegroundWindow") == home.h || win("GetForegroundWindow") == a.win {
@@ -664,6 +662,9 @@ func (a *app) tick() {
 	}
 	done, err := a.active.step(now)
 	if err != nil {
+		if home.roll.open {
+			home.roll.message = err.Error()
+		}
 		a.halt(err.Error())
 		return
 	}
@@ -717,7 +718,7 @@ func windowProc(h uintptr, m uint32, w, l uintptr) uintptr {
 		if w == 1 {
 			ui.tick()
 			hud.refresh(&ui, time.Now())
-			if ui.active != nil && ui.mode == "试听" && ui.active.pausedAt.IsZero() && ui.score.Length < 5*time.Minute && time.Since(home.lastProgress) >= 80*time.Millisecond {
+			if ui.active != nil && ui.mode == "试听" && ui.active.pausedAt.IsZero() && (home.roll.open || ui.score.Length < 5*time.Minute) && time.Since(home.lastProgress) >= 80*time.Millisecond {
 				home.lastProgress = time.Now()
 				home.invalidate()
 			}
@@ -856,4 +857,24 @@ func main() {
 		user32.NewProc("TranslateMessage").Call(pptr(unsafe.Pointer(&m)))
 		user32.NewProc("DispatchMessageW").Call(pptr(unsafe.Pointer(&m)))
 	}
+}
+
+func (e *editor) rename(name string) {
+	e.fields = maps.Clone(e.fields)
+	e.fields["name"], _ = json.Marshal(name)
+}
+func (a *app) adoptCopy(bn string) {
+	a.edit.rename(bn)
+	a.dirty = false
+	if home.roll.open {
+		home.roll.saved = a.edit
+		for i := range home.roll.history {
+			snap := &home.roll.history[i]
+			snap.score.Name = bn
+			snap.e.rename(bn)
+		}
+	}
+	a.edit.annotated = false
+	a.updateScore(Score{bn, a.score.Instrument, a.score.Events, a.score.Length})
+	home.selected = -1
 }

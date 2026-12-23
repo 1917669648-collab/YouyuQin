@@ -4,16 +4,16 @@
 
 ## 发布前
 
-1. 修改 Windows 的 windows/updates.go 中的 pcVersion、pcBuild，或 AndroidManifest.xml 的 versionName、versionCode 及 android/build.ps1 的文件名和界面版本。每个平台的正式版和测试版共享递增构建号，测试版以 -test 结尾。当前为 902 和 16。
+1. 修改 Windows 的 windows/updates.go 中的 pcVersion、pcBuild，或 AndroidManifest.xml 的 versionName、versionCode 及 android/build.ps1 的文件名和界面版本。每个平台的正式版和测试版共享递增构建号，测试版以 -test 结尾。当前为 1002 和 16。
 2. 按 BUILD.md 构建并测试。Windows x64 先写入图标。Android 必须沿用原包名和签名证书。检查成品版本，准备脚本从源码取版本号，无法识别拿错的旧 EXE。
 3. 在签名工作站的 PowerShell 7 运行以下命令。输出使用新目录，脚本只准备本地文件，不发布。
 
 ~~~powershell
-./release/Prepare.ps1 windows ./YouyuQin.exe ./dist/pc-0.9.2 '按曲名搜索、喜欢与多分组管理'
+./release/Prepare.ps1 windows ./YouyuQin.exe ./dist/pc-1.0.2 '音乐工作室、区间循环与 JSON 导出'
 ./release/Prepare.ps1 android ./android/out/YouyuQinM-v1.3.0-test.apk ./dist/mobile-1.3.0-test '分组备份与组内连播'
 ~~~
 
-4. 分别创建 GitHub Release 草稿。Windows 标签 pc-0.9.2，上传 YouyuQin-0.9.2-Windows-x64.exe 与 yyq-windows.json。Android 标签 mobile-1.3.0-test，勾选预发布，上传 YouyuQinM-v1.3.0-test.apk 与 yyq-android.json。实际发布时按对应版本替换。正式版取消预发布。可另附首次安装的完整 ZIP 和源码，自动更新不读取 ZIP。
+4. 分别创建 GitHub Release 草稿。Windows 标签 pc-1.0.2，上传 YouyuQin-1.0.2-Windows-x64.exe 与 yyq-windows.json。Android 标签 mobile-1.3.0-test，勾选预发布，上传 YouyuQinM-v1.3.0-test.apk 与 yyq-android.json。实际发布时按对应版本替换。正式版取消预发布。可另附首次安装的完整 ZIP 和源码，自动更新不读取 ZIP。
 5. 对照草稿附件名、大小和摘要，先上传程序再附清单，确认无误后公开。在上一个带更新入口的版本上实测。校验失败时保留现有安装，排查网络、签名、版本、摘要与附件是否完整。错误版本请发更高构建号的修正版。
 
 ## 信任和密钥
