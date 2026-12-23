@@ -5,19 +5,21 @@
 > [!IMPORTANT]
 > **Windows 0.9.1 和手机 1.2.1-test 已支持应用内更新。** 在「设置 → 版本与更新」检查新版，手机请包含测试版。没有该入口的旧版需要手动升级一次。
 >
-> - **Windows** 先备份原文件夹并退出幽鱼琴。[下载单独的 EXE](https://github.com/1917669648-collab/YouyuQin/releases/download/pc-1.0.2/YouyuQin-1.0.2-Windows-x64.exe)，改名为 `YouyuQin.exe`，只替换原目录中的同名程序。请勿用完整 ZIP 覆盖原目录。
+> - **Windows** 先备份原文件夹并退出幽鱼琴。[下载单独的 EXE](https://github.com/1917669648-collab/YouyuQin/releases/download/pc-1.0.3/YouyuQin-1.0.3-Windows-x64.exe)，改名为 `YouyuQin.exe`，只替换原目录中的同名程序。请勿用完整 ZIP 覆盖原目录。
 > - **Android** [下载 1.3.0-test APK](https://github.com/1917669648-collab/YouyuQin/releases/download/mobile-1.3.0-test/YouyuQinM-v1.3.0-test.apk)，保留旧应用，直接覆盖安装。**不要卸载或清除数据**。旧版有「一键备份」时先导出 ZIP，没有该入口时请保留原始 JSON。若签名冲突，请停止安装。
 
 | 版本 | 下载 | 开始使用 |
 | --- | --- | --- |
-| Windows x64 · 1.0.2 | [便携版 ZIP，含 159 份曲谱](https://github.com/1917669648-collab/YouyuQin/releases/download/pc-1.0.2/YouyuQin-1.0.2-Windows-x64.zip) | 首次使用请解压到新目录，再运行 YouyuQin.exe |
+| Windows x64 · 1.0.3 | [便携版 ZIP，含 159 份曲谱](https://github.com/1917669648-collab/YouyuQin/releases/download/pc-1.0.3/YouyuQin-1.0.3-Windows-x64.zip) | 首次使用请解压到新目录，再运行 YouyuQin.exe |
 | Android 8.0+ · 幽鱼琴 M 1.3.0-test **测试版** | [下载签名 APK](https://github.com/1917669648-collab/YouyuQin/releases/download/mobile-1.3.0-test/YouyuQinM-v1.3.0-test.apk) | 支持应用内更新、备份恢复和拖动进度 |
 | Android 8.0+ · 幽鱼琴 M 1.0.1 稳定版 | [签名 APK](https://github.com/1917669648-collab/YouyuQin/releases/download/pc-0.7.4-mobile-1.0.1/YouyuQinM-v1.0.1.apk) | 安装后先试听，游戏触控需要无障碍服务 |
-| 曲库 | [单独下载 159 份曲谱](https://github.com/1917669648-collab/YouyuQin/releases/download/pc-1.0.2/YouyuQin-Scores.zip) | [按曲名和作者查找](scores/README.md) |
+| 曲库 | [单独下载 159 份曲谱](https://github.com/1917669648-collab/YouyuQin/releases/download/pc-1.0.3/YouyuQin-Scores.zip) | [按曲名和作者查找](scores/README.md) |
 
 [JSON 制谱教程](#怎样制作-json-曲谱) · [Dot 制谱提示词 V3.0](DOT.md) · [使用说明](GUIDE.md) · [源码构建与测试](BUILD.md) · [发布记录及 SHA-256](https://github.com/1917669648-collab/YouyuQin/releases) · [反馈问题](https://github.com/1917669648-collab/YouyuQin/issues)
 
-## Windows 1.0.2 音乐工作室
+## Windows 1.0.3 音乐工作室
+
+按住顶部滑块左右拖动，钢琴卷帘会跟着移动。点横条空白处可快速跳转。平移视图不会改变试听起点、循环区间或音符。
 
 选曲后停止播放，点「工作室」。在时间尺上拖出一段，按空格循环试听。拖动音块可移调和移动起点，拉右端可改时长。按 Ctrl+Z 撤销，Ctrl+S 将整首曲谱另存为兼容 JSON，原谱不会被覆盖。
 
@@ -45,9 +47,9 @@
 
 ## 筛选乐器，排好下一首
 
-Windows 1.0.2 和幽鱼琴 M 1.3.0-test 共用四种播放模式。先选「全部乐器」筛出手上的琴，再点曲目右侧的 **＋** 排歌。默认弹完一首就停，想连续演奏可选顺序播放、列表循环或单曲循环。
+Windows 1.0.3 和幽鱼琴 M 1.3.0-test 共用四种播放模式。先选「全部乐器」筛出手上的琴，再点曲目右侧的 **＋** 排歌。默认弹完一首就停，想连续演奏可选顺序播放、列表循环或单曲循环。
 
-| 操作 | Windows 1.0.2 | Android 1.3.0-test |
+| 操作 | Windows 1.0.3 | Android 1.3.0-test |
 | --- | --- | --- |
 | 试听下一首 | 主窗口按 K 或点「下一首」 | 点曲库底栏或演奏台的下一首 |
 | 游戏里切歌 | 打开乐器界面后按 K，设置中可改键或关闭 | 点悬浮条的下一首，收起后仍可用 |

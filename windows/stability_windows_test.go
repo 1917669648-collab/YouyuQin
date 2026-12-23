@@ -433,15 +433,15 @@ func TestFixLoopFailure(t *testing.T) {
 	}
 }
 func TestFixUpdateLine(t *testing.T) {
-	if pcBuild != 1002 || pcVersion != "1.0.2" {
+	if pcBuild != 1003 || pcVersion != "1.0.3" {
 		t.Fatal(pcBuild, pcVersion)
 	}
-	for _, v := range []string{"1.0.0", "0.9.2", "1.0.1-test", "1.0.2-test", "1.0.2"} {
-		if canUpgrade(&updateInfo{Version: v, Build: 1003, Min: 10}) {
+	for _, v := range []string{"1.0.0", "0.9.2", "1.0.1-test", "1.0.2-test", "1.0.2", "1.0.3-test", "1.0.3"} {
+		if canUpgrade(&updateInfo{Version: v, Build: 1004, Min: 10}) {
 			t.Fatal(v)
 		}
 	}
-	if !canUpgrade(&updateInfo{Version: "1.0.3", Build: 1003, Min: 10}) {
+	if !canUpgrade(&updateInfo{Version: "1.0.4", Build: 1004, Min: 10}) {
 		t.Fatal("stable")
 	}
 }

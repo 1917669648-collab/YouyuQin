@@ -9,11 +9,11 @@
 3. 在签名工作站的 PowerShell 7 运行以下命令。输出使用新目录，脚本只准备本地文件，不发布。
 
 ~~~powershell
-./release/Prepare.ps1 windows ./YouyuQin.exe ./dist/pc-1.0.2 '音乐工作室、区间循环与 JSON 导出'
+./release/Prepare.ps1 windows ./YouyuQin.exe ./dist/pc-1.0.3 '音乐工作室、区间循环与 JSON 导出'
 ./release/Prepare.ps1 android ./android/out/YouyuQinM-v1.3.0-test.apk ./dist/mobile-1.3.0-test '分组备份与组内连播'
 ~~~
 
-4. 分别创建 GitHub Release 草稿。Windows 标签 pc-1.0.2，上传 YouyuQin-1.0.2-Windows-x64.exe 与 yyq-windows.json。Android 标签 mobile-1.3.0-test，勾选预发布，上传 YouyuQinM-v1.3.0-test.apk 与 yyq-android.json。实际发布时按对应版本替换。正式版取消预发布。可另附首次安装的完整 ZIP 和源码，自动更新不读取 ZIP。
+4. 分别创建 GitHub Release 草稿。Windows 标签 pc-1.0.3，上传 YouyuQin-1.0.3-Windows-x64.exe 与 yyq-windows.json。Android 标签 mobile-1.3.0-test，勾选预发布，上传 YouyuQinM-v1.3.0-test.apk 与 yyq-android.json。实际发布时按对应版本替换。正式版取消预发布。可另附首次安装的完整 ZIP 和源码，自动更新不读取 ZIP。
 5. 对照草稿附件名、大小和摘要，先上传程序再附清单，确认无误后公开。在上一个带更新入口的版本上实测。校验失败时保留现有安装，排查网络、签名、版本、摘要与附件是否完整。错误版本请发更高构建号的修正版。
 
 ## 信任和密钥

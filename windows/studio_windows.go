@@ -25,16 +25,17 @@ const (
 	studioRight
 )
 const (
-	gridLeft   = -8
-	gridRight  = 936
-	gridWidth  = gridRight - gridLeft
-	rowTop     = 106
-	rowHeight  = 17
-	rowBottom  = rowTop + 21*rowHeight
-	dragRange  = 1
-	dragNew    = 2
-	dragMove   = 3
-	dragResize = 4
+	gridLeft     = -8
+	gridRight    = 936
+	gridWidth    = gridRight - gridLeft
+	rowTop       = 106
+	rowHeight    = 17
+	rowBottom    = rowTop + 21*rowHeight
+	dragOverview = -1
+	dragRange    = 1
+	dragNew      = 2
+	dragMove     = 3
+	dragResize   = 4
 )
 
 var snapNames = []string{"自由", "1/8", "1/16", "1/32"}
@@ -306,11 +307,42 @@ func (f *front) rollMouse(h uintptr, m uint32, w, l uintptr) bool {
 	x := int(math.Round(float64(int16(l))/scale)) - shift
 	y := int(math.Round(float64(int16(l>>16))/scale)) - top
 	row := min(20, max(0, (y-rowTop)/rowHeight))
-	if r.drag == 0 && x >= 24 && x <= 936 && y >= 50 && y < 75 && (m == 0x201 || m == 0x202) {
-		if m == 0x201 {
-			tick := ui.edit.tickFor(ui.score.Length) * int64(x-24) / 912
-			r.view = max(0, tick-r.span/2)
+	if r.drag == dragOverview || (r.drag == 0 && x >= 24 && x <= 936 && y >= 50 && y < 75 && m != 0x204) {
+		left, width, limit := r.overview(max(1, ui.edit.tickFor(ui.score.Length)))
+		raw := int(int16(l))
+		if r.drag == 0 {
+			if m == 0x200 {
+				cursor := 32649
+				if x >= left && x < left+width {
+					cursor = 32644
+				}
+				win("SetCursor", win("LoadCursorW", 0, uintptr(cursor)))
+				return true
+			}
+			if m != 0x201 {
+				return true
+			}
+			if x < left || x >= left+width {
+				r.view = min(limit, max(0, int64(math.Round(float64(x-24-width/2)*float64(limit)/float64(max(1, 912-width))))))
+			}
 			r.follow = false
+			r.drag = dragOverview
+			r.scrollX = raw
+			r.scrollView = min(limit, r.view)
+			win("SetCapture", h)
+			f.invalidate()
+		} else if m == 0x200 || m == 0x202 {
+			// Use the original grab point in device pixels so reversing never accumulates rounding.
+			dx := raw - r.scrollX
+			travel := max(1, px(912-width))
+			next := r.scrollView + int64(math.Round(float64(dx)*float64(limit)/float64(travel)))
+			if dx != 0 || r.view <= limit {
+				r.view = min(limit, max(0, next))
+			}
+			if m == 0x202 {
+				r.drag = 0
+				win("ReleaseCapture")
+			}
 			f.invalidate()
 		}
 		return true
@@ -439,6 +471,14 @@ func absRoll(n int) int {
 	return n
 }
 
+// Keep even very narrow views easy to grab. Painting and hit testing share geometry.
+func (r *rollState) overview(total int64) (left, width int, limit int64) {
+	limit = max(0, total-r.span)
+	width = min(912, max(20, int(math.Round(912*float64(r.span)/float64(total)))))
+	left = 24 + int(math.Round(float64(912-width)*float64(min(limit, r.view))/float64(max(1, limit))))
+	return
+}
+
 func (f *front) drawRoll(c canvas, p palette, b buttonFn) {
 	r := &f.roll
 	c.fill(-shift, 0, clientWidth, 600, 0, p.paper)
@@ -470,7 +510,12 @@ func (f *front) drawRoll(c canvas, p palette, b buttonFn) {
 	total := max(1, ui.edit.tickFor(ui.score.Length))
 	overview := func(t int64) int { return 24 + int(min(total, t)*912/total) }
 	c.fill(24, 58, 912, 5, 2, p.line)
-	c.fill(overview(r.view), 56, max(2, overview(r.view+r.span)-overview(r.view)), 9, 4, p.accent)
+	left, width, _ := r.overview(total)
+	height := 11
+	if r.drag == dragOverview {
+		height = 15
+	}
+	c.fill(left, 60-height/2, width, height, height/2, p.accent)
 	c.fill(overview(now)-2, 54, 4, 13, 1, p.ink)
 	c.fill(-78, 76, 1014, rowBottom-76, 6, p.surface)
 	c.text("时间尺", -76, 76, 65, 30, 12, p.dim, 0, 1)

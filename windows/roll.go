@@ -147,6 +147,8 @@ type rollState struct {
 	a, b             time.Duration
 	loop, follow     bool
 	drag             int
+	scrollX          int
+	scrollView       int64
 	anchor           int64
 	ghost            rollNote
 	message          string
