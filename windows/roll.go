@@ -137,6 +137,8 @@ type rollSnapshot struct {
 	selected int
 }
 type rollState struct {
+	mobileCheck      bool
+	risk             touchRisk
 	cue              time.Duration
 	previousSpeed    int
 	open             bool

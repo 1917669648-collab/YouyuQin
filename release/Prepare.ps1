@@ -4,7 +4,8 @@ param(
  [Parameter(Mandatory)][ValidateSet('windows','android')][string]$Platform,
  [Parameter(Mandatory)][string]$File,
  [Parameter(Mandatory)][string]$Directory,
- [Parameter(Mandatory)][string]$Notes
+ [Parameter(Mandatory)][string]$Notes,
+ [ValidateSet("Studio","Play")][string]$Edition="Studio"
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot
@@ -14,21 +15,21 @@ if($Platform -eq 'windows'){
  $src=Get-Content "$root/windows/updates.go" -Raw
  $version=[regex]::Match($src,'const pcVersion = "([^"]+)"').Groups[1].Value
  $build=[int][regex]::Match($src,'const pcBuild = (\d+)').Groups[1].Value
- $asset="YouyuQin-$version-Windows-x64.exe"
+ $asset="YouyuQin-$version-Windows-x64-$Edition.exe"
 }else{
  [xml]$manifest=Get-Content "$root/android/AndroidManifest.xml" -Raw
- $version=$manifest.manifest.versionName
+ $version=$manifest.manifest.versionName -replace '-(Studio|Play)$',''
  $build=[int]$manifest.manifest.versionCode
- $asset="YouyuQinM-v$version.apk"
+ $asset="YouyuQinM-v$version-$Edition.apk"
  if($inputFile.Name -cne $asset){throw 'APK name does not match source'}
 }
 $channel=if($version.EndsWith('-test')){'test'}else{'stable'}
 $dir=New-Item -ItemType Directory -Force -Path $Directory
 $dest=Join-Path $dir.FullName $asset
-$json=Join-Path $dir.FullName "yyq-$Platform.json"
+$json=Join-Path $dir.FullName "yyq-$Platform-$Edition.json"
 if((Test-Path $dest) -or (Test-Path $json)){throw 'Use a fresh output directory'}
 Copy-Item -LiteralPath $inputFile.FullName -Destination $dest
-& "$PSScriptRoot/Sign.ps1" -Platform $Platform -Channel $channel -Version $version -Build $build -File $dest -Notes $Notes
+& "$PSScriptRoot/Sign.ps1" -Platform $Platform -Channel $channel -Version $version -Build $build -File $dest -Notes $Notes -Edition $Edition
 $box=Get-Content -LiteralPath $json -Raw|ConvertFrom-Json
 $data=[Convert]::FromBase64String($box.data)
 $rsa=[Security.Cryptography.RSA]::Create()

@@ -48,7 +48,7 @@ final class Song {
   StringBuilder digest=new StringBuilder("local-");
   for(byte b:MessageDigest.getInstance("SHA-256").digest(raw))digest.append(String.format(Locale.ROOT,"%02x",b&255));
   String id=digest+".json";File file=new File(folder(c),id);if(file.exists())return null;
-  Song s=read(id,raw);Plan.frames(s.score(100));
+  Song s=read(id,raw);if(Edition.STUDIO)s.score(100);else Plan.frames(s.score(100));
   File tmp=File.createTempFile("new",".tmp",folder(c));
   try{Files.write(tmp.toPath(),raw);if(!tmp.renameTo(file))throw new IOException("保存失败");}finally{tmp.delete();}
   return id;

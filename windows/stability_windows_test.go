@@ -437,11 +437,11 @@ func TestFixUpdateLine(t *testing.T) {
 		t.Fatal(pcBuild, pcVersion)
 	}
 	for _, v := range []string{"1.0.0", "0.9.2", "1.0.1-test", "1.0.2-test", "1.0.2", "1.0.3-test", "1.0.3"} {
-		if canUpgrade(&updateInfo{Version: v, Build: 1004, Min: 10}) {
+		if canUpgrade(&updateInfo{Version: v, Build: 1004, Min: 10, Asset: "YouyuQin-" + edition + ".exe"}) {
 			t.Fatal(v)
 		}
 	}
-	if !canUpgrade(&updateInfo{Version: "1.0.4", Build: 1004, Min: 10}) {
+	if !canUpgrade(&updateInfo{Version: "1.0.4", Build: 1004, Min: 10, Asset: "YouyuQin-" + edition + ".exe"}) {
 		t.Fatal("stable")
 	}
 }

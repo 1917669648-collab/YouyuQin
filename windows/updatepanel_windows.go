@@ -168,7 +168,7 @@ func (s *updateState) click(id int) {
 func (s *updateState) panel(c canvas, p palette, b buttonFn) {
 	c.text("版本与更新", 434, 15, 255, 44, 23, p.ink, 1, 0)
 	b(versionID, 804, 21, 122, 32, "返回设置", p.surface, p.accent)
-	c.text("幽鱼琴  "+pcVersion+"    ·    Windows x64", 434, 75, 320, 36, 16, p.ink, 1, 0)
+	c.text("幽鱼琴  "+pcVersion+"-"+edition+" · Windows x64", 434, 75, 320, 36, 16, p.ink, 1, 0)
 	title := "检查更新"
 	if s.running {
 		title = "请稍候…"

@@ -23,6 +23,7 @@ const (
 	studioOld
 	studioLeft
 	studioRight
+	studioCheck
 )
 const (
 	gridLeft     = -8
@@ -104,6 +105,9 @@ func (f *front) leaveStudio(legacy bool) {
 func (f *front) studioClick(id int) bool {
 	r := &f.roll
 	if id == studioOpen {
+		if edition == "Play" {
+			return true
+		}
 		if ui.edit == nil {
 			ui.state("请先选择曲谱")
 			return true
@@ -131,6 +135,8 @@ func (f *front) studioClick(id int) bool {
 	r.message = ""
 	f.audio.lastErr = ""
 	switch id {
+	case studioCheck:
+		r.mobileCheck = !r.mobileCheck
 	case studioBack:
 		f.leaveStudio(false)
 	case studioOld:
@@ -506,6 +512,9 @@ func (f *front) drawRoll(c canvas, p palette, b buttonFn) {
 	b(studioExport, 715, 12, 113, 32, "导出 JSON", p.accent, p.on)
 	b(studioBack, 839, 12, 97, 32, "返回曲库", p.surface, p.ink)
 	c.text(rollTime(pos), -77, 49, 96, 24, 13, p.accent, 5, 0)
+	if r.mobileCheck && (r.risk.source != ui.edit || r.risk.speed != f.studioSpeed) {
+		r.risk = scanTouch(ui.edit, r.notes, f.studioSpeed)
+	}
 	// Full-song overview and current viewport.
 	total := max(1, ui.edit.tickFor(ui.score.Length))
 	overview := func(t int64) int { return 24 + int(min(total, t)*912/total) }
@@ -596,6 +605,10 @@ func (f *front) drawRoll(c canvas, p palette, b buttonFn) {
 			col = p.hud
 			fg = p.glow
 		}
+		if r.mobileCheck && r.risk.marks[n.start] != "" {
+			col = 0xc24343
+			fg = 0xffffff
+		}
 		c.fill(l, y, max(2, h-l-1), 13, 3, col)
 		if h-l > 25 {
 			c.text(string(n.key), l+2, y-1, h-l-6, 14, 10, fg, 5, 0)
@@ -663,6 +676,15 @@ func (f *front) drawRoll(c canvas, p palette, b buttonFn) {
 	if ui.dirty {
 		c.text("尚未导出", 245, 529, 110, 30, 13, p.accent, 1, 0)
 	}
+	checkLabel := "手机检查 · 关"
+	if r.mobileCheck {
+		checkLabel = fmt.Sprintf("手机检查 · %d 处", len(r.risk.marks))
+	}
+	btnCheckBG := p.surface
+	if r.mobileCheck {
+		btnCheckBG = p.selected
+	}
+	b(studioCheck, 464, 529, 182, 30, checkLabel, btnCheckBG, p.accent)
 	b(studioUndo, 657, 529, 84, 30, "撤销", p.surface, p.ink)
 	b(studioRedo, 748, 529, 84, 30, "重做", p.surface, p.ink)
 	b(studioDelete, 840, 529, 96, 30, "删除音符", p.selected, p.accent)
@@ -676,6 +698,9 @@ func (f *front) drawRoll(c canvas, p palette, b buttonFn) {
 		hint = r.message
 	} else if f.audio.lastErr != "" {
 		hint = f.audio.lastErr
+	}
+	if r.mobileCheck && r.message == "" && f.audio.lastErr == "" {
+		hint = r.risk.hint(r.view, r.span)
 	}
 	c.text(hint, -76, 564, 1011, 26, 12, p.dim, 0, 0)
 }

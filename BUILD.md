@@ -2,6 +2,10 @@
 
 在 Windows x64 下使用 PowerShell 7，建议将项目放在简短的英文路径。以下命令从仓库根目录运行。发布时使用 Go 1.27.5、JDK 25 和 Android API 35。
 
+## 同时构建 Studio 与 Play
+
+配置下述两端环境后在仓库根目录运行 `./editions.ps1`，也可加 `-WindowsOnly` 或 `-AndroidOnly`。默认输出到 android/out/editions。下方单独构建命令默认生成 Studio。参见[双版本说明](双版本与工作室.md)。
+
 ## Windows
 
 安装 Go 1.23 或更新版本，确保 go 在 PATH 中。

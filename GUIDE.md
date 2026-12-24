@@ -1,12 +1,31 @@
 # 幽鱼琴使用说明
 
-## 应用内更新
+## 选择版本
+
+**只想选曲、试听和演奏，选 Play。想看钢琴卷帘、修改音符或检查手机演奏风险，选 Studio。** 两版共用同一种曲谱 JSON，无需转谱。Studio 包含 Play 的演奏功能。
+
+| 平台与用途 | Play 演奏版 | Studio 工作室版 |
+| --- | --- | --- |
+| Windows x64 1.0.3 · 首次解压 | [Play ZIP](https://github.com/1917669648-collab/YouyuQin/releases/download/pc-1.0.3-editions/YouyuQin-1.0.3-Windows-x64-Play.zip) | [Studio ZIP](https://github.com/1917669648-collab/YouyuQin/releases/download/pc-1.0.3-editions/YouyuQin-1.0.3-Windows-x64-Studio.zip) |
+| Windows x64 1.0.3 · 替换程序 | [Play EXE](https://github.com/1917669648-collab/YouyuQin/releases/download/pc-1.0.3-editions/YouyuQin-1.0.3-Windows-x64-Play.exe) | [Studio EXE](https://github.com/1917669648-collab/YouyuQin/releases/download/pc-1.0.3-editions/YouyuQin-1.0.3-Windows-x64-Studio.exe) |
+| Android 8.0+ 1.3.0-test · 测试版 | [Play APK](https://github.com/1917669648-collab/YouyuQin/releases/download/mobile-1.3.0-test-editions/YouyuQinM-v1.3.0-test-Play.apk) | [Studio APK](https://github.com/1917669648-collab/YouyuQin/releases/download/mobile-1.3.0-test-editions/YouyuQinM-v1.3.0-test-Studio.apk) |
 
 > [!IMPORTANT]
-> **Windows 0.9.1 和手机 1.2.1-test 已支持应用内更新。** 在「设置 → 版本与更新」检查新版，手机请包含测试版。没有该入口的旧版需要手动升级一次。
->
-> - **Windows** 先备份原文件夹并退出幽鱼琴。[下载单独的 EXE](https://github.com/1917669648-collab/YouyuQin/releases/download/pc-1.0.3/YouyuQin-1.0.3-Windows-x64.exe)，改名为 `YouyuQin.exe`，只替换原目录中的同名程序。请勿用完整 ZIP 覆盖原目录。
-> - **Android** [下载 1.3.0-test APK](https://github.com/1917669648-collab/YouyuQin/releases/download/mobile-1.3.0-test/YouyuQinM-v1.3.0-test.apk)，保留旧应用，直接覆盖安装。**不要卸载或清除数据**。旧版有「一键备份」时先导出 ZIP，没有该入口时请保留原始 JSON。若签名冲突，请停止安装。
+> **从无后缀版本迁移或在 Play 和 Studio 之间切换，请手动下载。** 本次版本号和构建号不变，检查更新不会弹出同号升级。今后应用内更新只查找同后缀、更高构建号的版本。切换前请停止播放，导出尚未保存的编辑。
+
+**Windows** 首次使用请解压 ZIP 到新文件夹。已有曲库时先退出并备份整个目录，将目标 EXE 改名为 `YouyuQin.exe`，只替换原目录中的同名文件。不要用 ZIP 覆盖旧目录。重开后看标题栏的后缀。
+
+**Android** 先在设置里一键备份到下载目录，再用目标 APK 覆盖安装。两版共用包名和签名，不能同时安装。若系统拒绝同版本覆盖或提示签名冲突，请保留原应用和备份，**不要卸载或清除数据**。安装后在设置页底部确认后缀。
+
+### 切换后核对
+
+- Windows 检查曲库、喜欢与分组、主题、快捷键以及 preview-banks。两个 ZIP 若解压到不同目录，数据各自独立。想沿用同一份数据就按上面的步骤只换 EXE。
+- Android 确认曲谱、收藏、分组和校准还在。覆盖成功且数据正常时无需恢复备份。进入游戏前检查无障碍授权。旧版没有备份入口时请先另存原始 JSON。
+- Play 没有工作室入口。它能播放 Studio 导出的整首谱，编辑历史与 A/B 选区不会随 JSON 转移。若手机触控超限，先用 Studio 调整后另存为新谱。
+
+## 应用内更新
+
+以下步骤适用于今后同一后缀的升级。首次切换请用上方下载表。
 
 1. 从 Windows 0.9.1 和幽鱼琴 M 1.2.1-test 起，停止演奏和试听，保存编辑，进入「设置 → 版本与更新 → 检查更新」。Windows 默认正式版，手机测试版默认含测试版。可切换通道，切换后请重新检查。不会自动降级。
 2. 自动检查默认关闭。开启后，启动时距上次检查满 24 小时才会联网检查。应用关闭时没有通知。稍后可重新进本页，跳过的版本仍可手动查看。更新只访问 GitHub 公开版本及其附件，不上传曲谱、设置、截图或演奏记录。
@@ -15,7 +34,13 @@
 5. Android 会保留最近一次应用内安装尝试前的本机备份。升级本身保留应用数据，无需例行恢复。确有需要时点「版本与更新 → 恢复更新前备份」。曲谱去重合并，收藏取并集，分组按同名合并，主题、背景和对应屏幕规格的校准采用备份值。临时队列、进度、系统权限和倍速不在备份范围。卸载或清除数据会同时删除内部备份，请另存一份到下载目录。
 6. 没有网络时可以照常本地使用。校验失败请保留当前版本，不要强行安装或清空曲库。暂时没有匹配的已签名版本时显示「暂无可用更新」。
 
-## Windows 1.0.3 音乐工作室
+## 手机 Studio 快速上手
+
+从「演奏台 → 工作室」进入横屏。单指平移、双指缩放，点「浏览」切到编辑模式。双击空白添加音符，拖动音块调整音位或时间，拖右端调整时长。横拖时间尺选出至少 100 毫秒的区间，点「试听」循环播放。点「导出 JSON」另存，导入新文件后即可在 Play 里演奏。
+
+手机默认按原速检查。Windows Studio 点击「手机检查 · 关」开启，按当前试听倍速检查。超过 10 个同时触点会超出手机上限，密集起音、连续延音和同键快速重弹只提示风险。标红不会自动修改曲谱。公开包不含游戏采样，手机可在「导入音源」选择自己的兼容 .yyqpcm 文件。请另外保存音源，曲库备份不包含它们。
+
+## Windows 1.0.3 Studio 音乐工作室
 
 按住顶部滑块左右拖动，钢琴卷帘会跟着移动。点横条空白处可快速跳转。平移视图不会改变试听起点、循环区间或音符。
 

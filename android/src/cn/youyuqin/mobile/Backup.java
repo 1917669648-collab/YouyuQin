@@ -72,7 +72,7 @@ final class Backup {
    if(key.matches(CORNER))profiles.add(key.substring(0,key.length()-2));
    if(key.startsWith("file.local-")){
     String id=key.substring(5);File f=new File(tmp,id);
-    Song s=Song.read(id,Song.bytes(new FileInputStream(f)));Plan.frames(s.score(100));songs.add(f);
+    Song s=Song.read(id,Song.bytes(new FileInputStream(f)));s.score(100);songs.add(f);
    }
   }
   Set<String> ids=new HashSet<>(Arrays.asList(Main.SAMPLES));

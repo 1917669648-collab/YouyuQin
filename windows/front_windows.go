@@ -84,7 +84,7 @@ func (f *front) draw(c canvas) {
 		f.settingsPanel(c, p, button)
 		return
 	}
-	if f.roll.open {
+	if edition != "Play" && f.roll.open {
 		f.drawRoll(c, p, button)
 	} else {
 		if f.editing {
@@ -340,7 +340,7 @@ func (f *front) click(id int) {
 		f.selectOption(id)
 		return
 	}
-	if !f.settings && f.studioClick(id) {
+	if edition != "Play" && !f.settings && f.studioClick(id) {
 		return
 	}
 	if f.editing && f.noteClick(id) {
@@ -473,7 +473,7 @@ func dropped(h uintptr) []string {
 	return paths
 }
 func frontProc(h uintptr, m uint32, w, l uintptr) uintptr {
-	if home.roll.open && !home.settings && home.popup == 0 && home.rollMouse(h, m, w, l) {
+	if edition != "Play" && home.roll.open && !home.settings && home.popup == 0 && home.rollMouse(h, m, w, l) {
 		return 0
 	}
 	switch m {
@@ -653,7 +653,7 @@ func (f *front) init(inst uintptr) bool {
 	r := box(0, 0, clientWidth, 600+top)
 	user32.NewProc("AdjustWindowRect").Call(uintptr(unsafe.Pointer(&r)), style, 0)
 	width, height := int(r.r-r.l), int(r.b-r.t)
-	f.h, _, _ = user32.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(u("YouyuLibrary"))), uintptr(unsafe.Pointer(u("幽鱼琴   ·   "+pcVersion))), style, arg((int(win("GetSystemMetrics", 0))-width)/2), arg((int(win("GetSystemMetrics", 1))-height)/2-12), arg(width), arg(height), 0, 0, inst, 0)
+	f.h, _, _ = user32.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(u("YouyuLibrary"))), uintptr(unsafe.Pointer(u("幽鱼琴   ·   "+pcVersion+"-"+edition))), style, arg((int(win("GetSystemMetrics", 0))-width)/2), arg((int(win("GetSystemMetrics", 1))-height)/2-12), arg(width), arg(height), 0, 0, inst, 0)
 	if f.h == 0 {
 		return false
 	}

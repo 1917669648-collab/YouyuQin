@@ -45,6 +45,7 @@ window.addEventListener('message',event=>{
  port=event.ports[0]
  port.onmessage=e=>{
   const m=JSON.parse(e.data)
+  if(m.studio){window.rollUI.receive(m);return}
   if('time'in m){st.pos=m.time;progress();return}
   if(m.go){activeGroup="";instrumentFilter="";onlyStars=false;scroll=0;query='';go(m.go);return}
   if(m.notes){if(m.key===letter&&st.id===m.id&&page==='edit'){notes=m.notes;picked=0;render()}return}
@@ -70,6 +71,7 @@ function go(to){
  page=to;menu='';fullList=false;render(true)
 }
 function back(){
+ if(window.rollUI&&window.rollUI.back())return true
  if(menu){menu='';render();return true}
  if(page==='library'&&onlyStars){onlyStars=false;render(true);return true}
  if(page==='library'&&query){query='';render();return true}
@@ -178,7 +180,7 @@ function render(fresh=false){
   bottom='<div class="bar"><img src="'+pic+'"><div class="grow" data-do="go:player"><strong class="clip" style="display:block">'+name+'</strong><small><span data-pos></span> &nbsp; / &nbsp; '+dur+'</small></div>'+playButton('fill')+B('skip-forward','next','fill','','下一首')+B('gamepad-2','go:ready','','','准备演奏')+'</div>'
  }else if(page==='player'){
   html='<div class="between" style="margin:3px 0 16px"><h2>演奏台</h2>'+B('list-music','go:library','accent small','换曲')+'</div><div class="cover"><span>幽鱼琴</span></div><div class="between title"><div class="grow"><h1>'+name+'</h1><span class="low">'+instrument+' &nbsp; · &nbsp; '+esc(s.type.toUpperCase())+'</span></div>'+B('heart','star',st.star?'fill accent':'accent','',st.star?'取消喜欢':'喜欢')+'</div>'+warn+
-  '<input type="range" aria-label="试听与游戏演奏起点" min="0" max="'+(st.duration||1)+'" value="'+st.pos+'"><div class="between low"><span data-pos></span><span>'+dur+'</span></div><div class="controls">'+B('skip-back','prev','fill','','上一首')+playButton('round fill')+B('skip-forward','next','fill','','下一首')+'</div>'+tools(false)+'<div class="tools">'+B('timer','menu:speed','',rate()+' 倍速')+B('pencil-line','go:edit','','延音编辑')+B('headphones','listen','',st.playing?'试听中':'试听')+'</div>'+B('gamepad-2','go:ready','primary',st.armed?'查看准备状态':'准备游戏演奏')+'<div class="hint">拖动设置试听和游戏演奏起点，松手后点播放</div>'
+  '<input type="range" aria-label="试听与游戏演奏起点" min="0" max="'+(st.duration||1)+'" value="'+st.pos+'"><div class="between low"><span data-pos></span><span>'+dur+'</span></div><div class="controls">'+B('skip-back','prev','fill','','上一首')+playButton('round fill')+B('skip-forward','next','fill','','下一首')+'</div>'+tools(false)+'<div class="tools">'+B('timer','menu:speed','',rate()+' 倍速')+(st.studioEnabled?B('pencil-line','studioOpen','','工作室'):B('pencil-line','go:edit','','延音编辑'))+B('headphones','listen','',st.playing?'试听中':'试听')+'</div>'+B('gamepad-2','go:ready','primary',st.armed?'查看准备状态':'准备游戏演奏')+(st.studioEnabled?B('pencil-line','go:edit','accent small','延音编辑'):'')+'<div class="hint">拖动设置试听和游戏演奏起点，松手后点播放</div>'
  }else if(page==='theme'){
   html=title('主题','为曲谱库和游戏小窗选择配色。')+[1,0].map(i=>'<button class="art '+(i?'j ':'')+(st.jade===!!i?'chosen':'')+'" data-do="skin:'+i+'"><div><h2>'+(i?'晴岚 · 魈':'祁栀')+'</h2><div class="dots">'+(i?['aae3d6','ffe894','30695d']:['f5d7c1','e2d7ff','675991']).map(c=>'<i style="background:#'+c+'"></i>').join('')+'</div></div>'+(st.jade===!!i?'<div class="round">'+I('check')+'</div>':'')+'</button>').join('')+
    caption('个性化')+box(row('image-plus','自定义背景',st.photo?'已启用 · 点击更换':'从相册选择一张图片','photo')+(st.photo?row('rotate-ccw','恢复主题插画','','reset'):'')+row('panel-top-open','游戏小窗跟随主题',st.sync?'当前使用'+(st.jade?'晴岚':'祁栀'):'独立配色','sync',toggle(st.sync))+(!st.sync?row('swatch-book','小窗配色','','hud',st.hud?'晴岚':'祁栀'):''))
@@ -196,7 +198,7 @@ function render(fresh=false){
    caption('演奏')+box(row('crosshair','琴键校准','横屏 · 21 键','go:help')+row('timer','默认倍速','','menu:speed','<small>'+rate()+'</small>'+I('chevron-right'))+row('hand','切出游戏自动停止','','','<small>始终开启</small>'))+
    caption('备份与恢复')+box(row('download','一键备份','曲谱、收藏、分组、主题、背景和校准','backup')+row('folder-open','恢复备份','选择 ZIP，合并曲库、收藏和分组','restore'))+(st.transfer?'<div class="hint" role="status">'+esc(st.transfer)+'</div>':'')+
    caption('曲库与外观')+box(row('folder-open','导入本地曲谱','支持多选 JSON','go:import')+row('palette','主题与小窗','','go:theme','<small>'+(st.jade?'晴岚':'祁栀')+'</small>'+I('chevron-right'))+row('gamepad-2','预览悬浮窗','','go:hud'))+
-   (st.lastPlay?caption('最近一次演奏')+box('<div class="lastplay">'+esc(st.lastPlay)+'</div>'):'')+'<div class="hint">'+esc(st.status)+'</div><div class="hint">YOUYUQIN M &nbsp; · &nbsp; v1.3.0-test</div>'
+   (st.lastPlay?caption('最近一次演奏')+box('<div class="lastplay">'+esc(st.lastPlay)+'</div>'):'')+'<div class="hint">'+esc(st.status)+'</div><div class="hint">YOUYUQIN M &nbsp; · &nbsp; v1.3.0-test-'+(st.studioEnabled?'Studio':'Play')+'</div>'
  }else if(page==='import'){
   html=title('导入曲谱','支持电脑端曲谱和 BetterGI 弹琴 JSON。')+'<div class="drop">'+I('file-up')+'<h3>从手机中选择曲谱</h3><p>可批量导入 · 单个文件不超过 4 MB</p>'+B('plus','import','primary',st.busy?'正在处理…':'选择文件')+'</div>'+caption('支持格式')+box(row('file-music','MIDI 型 JSON','保留曲谱中的延音标记','',I('check'))+row('music-4','原琴谱','yuanqin · 支持变速与连音','',I('check'))+row('piano','键盘谱','keyboard · 支持和弦与延长线','',I('check')))+'<div class="hint">导入时保存本机副本，重复文件自动跳过。</div>'
  }else if(page==='edit'){

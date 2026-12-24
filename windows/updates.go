@@ -20,6 +20,8 @@ import (
 	"time"
 )
 
+func editionManifest() string { return "yyq-windows-" + edition + ".json" }
+
 const pcVersion = "1.0.3"
 const pcBuild = 1003
 const project = "1917669648-collab/YouyuQin"
@@ -128,10 +130,10 @@ func findPC(test bool, fetch func(string, int64) ([]byte, error), pub string) (*
 		for _, a := range r.Assets {
 			names[a.Name] = true
 		}
-		if !names["yyq-windows.json"] {
+		if !names[editionManifest()] {
 			continue
 		}
-		doc, e := fetch(releasesPage+"/download/"+r.Tag+"/yyq-windows.json", 16384)
+		doc, e := fetch(releasesPage+"/download/"+r.Tag+"/"+editionManifest(), 16384)
 		if e != nil {
 			return nil, e
 		}
@@ -163,7 +165,7 @@ func verifyProgram(path string, m *updateInfo) error {
 // Both the update dialog and the detached installer must reject older
 // release lines, even if a maintenance release has a larger build number.
 func canUpgrade(m *updateInfo) bool {
-	return newerPC(m, pcVersion, pcBuild)
+	return m != nil && strings.HasSuffix(m.Asset, "-"+edition+".exe") && newerPC(m, pcVersion, pcBuild)
 }
 func newerPC(m *updateInfo, version string, build int) bool {
 	if m == nil || m.Min > 10 || m.Build <= build {

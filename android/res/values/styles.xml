@@ -1,5 +1,5 @@
 <resources>
- <string name="app">幽鱼琴 M</string>
+ <string name="app">幽鱼琴 M · Studio</string>
  <string name="description">仅在你手动准备后，用前台窗口包名识别原神，在校准的琴键处发送触控。无障碍服务不读取控件文字、不录屏、不联网。应用仅在检查和下载更新时联网。离开游戏停止播放，测试后可在此关闭服务。</string>
  <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar">
   <item name="android:fontFamily">sans</item>

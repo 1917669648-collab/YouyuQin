@@ -22,7 +22,7 @@ func TestReleasePolicy(t *testing.T) {
 	}
 	der, _ := x509.MarshalPKIXPublicKey(&key.PublicKey)
 	pub := base64.StdEncoding.EncodeToString(der)
-	m := updateInfo{Platform: "windows", Asset: "YouyuQin.exe", Version: "99.1.0-test", Tag: "pc-99.1.0-test", Channel: "test", Min: 10, Build: pcBuild + 1, Size: 1, SHA256: fmt.Sprintf("%x", sha256.Sum256(nil))}
+	m := updateInfo{Platform: "windows", Asset: "YouyuQin-Studio.exe", Version: "99.1.0-test", Tag: "pc-99.1.0-test", Channel: "test", Min: 10, Build: pcBuild + 1, Size: 1, SHA256: fmt.Sprintf("%x", sha256.Sum256(nil))}
 	sign := func() []byte {
 		data, _ := json.Marshal(m)
 		h := sha256.Sum256(data)
@@ -30,7 +30,7 @@ func TestReleasePolicy(t *testing.T) {
 		doc, _ := json.Marshal(struct{ Data, Signature []byte }{data, sig})
 		return doc
 	}
-	index := []byte(`[{"tag_name":"mobile-9.0.0"},{"tag_name":"pc-99.1.0-test","prerelease":true,"assets":[{"name":"yyq-windows.json"},{"name":"YouyuQin.exe"}]}]`)
+	index := []byte(`[{"tag_name":"mobile-9.0.0"},{"tag_name":"pc-99.1.0-test","prerelease":true,"assets":[{"name":"yyq-windows-Studio.json"},{"name":"YouyuQin-Studio.exe"}]}]`)
 	fetch := func(path string, _ int64) ([]byte, error) {
 		if path == releaseIndex {
 			return index, nil

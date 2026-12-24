@@ -149,7 +149,9 @@ func (f *front) transport(c canvas, p palette, b buttonFn) {
 		editLabel = "返回曲库"
 		editID = edit
 	}
-	b(editID, 832, 467, 94, 32, editLabel, p.surface, p.ink)
+	if edition != "Play" {
+		b(editID, 832, 467, 94, 32, editLabel, p.surface, p.ink)
+	}
 	preview, action := "试听", "开始游戏演奏"
 	if ui.active != nil && ui.mode == "试听" {
 		preview = "暂停"

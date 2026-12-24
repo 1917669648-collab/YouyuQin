@@ -102,7 +102,7 @@ func (f *front) keyDown(k int) {
 		}
 		return
 	}
-	if f.roll.open {
+	if edition != "Play" && f.roll.open {
 		f.rollKey(k)
 		return
 	}

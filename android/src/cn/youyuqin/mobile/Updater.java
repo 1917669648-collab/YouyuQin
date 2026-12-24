@@ -29,7 +29,7 @@ final class Updater {
   catch(Exception e){throw new IllegalStateException(e);}
  }
  static File snapshot(Context c){return new File(c.getFilesDir(),"before-update.zip");}
- boolean test(){return prefs.getBoolean("test",current.versionName.endsWith("-test"));}
+ boolean test(){return prefs.getBoolean("test",current.versionName.contains("-test"));}
  boolean auto(){return prefs.getBoolean("auto",false);}
  boolean idle(){return a.foreground&&a.loaded&&!a.busy&&!a.armed()&&!a.preview.active&&!a.isFinishing()&&!a.isDestroyed();}
  JSONObject state(){
@@ -67,9 +67,9 @@ final class Updater {
   }
   JSONObject m=new JSONObject(new String(data,"UTF-8"));
   String file=m.getString("asset");
-  require(tag.equals(m.getString("tag"))&&tag.equals("mobile-"+m.getString("version"))&&
+  require(tag.equals(m.getString("tag"))&&m.getString("version").equals(tag.substring(7)+"-"+Edition.NAME)&&
     "android".equals(m.getString("platform"))&&(tag.endsWith("-test")?"test":"stable").equals(m.getString("channel"))&&
-    file.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,95}[.]apk")&&names.contains(file)&&
+    file.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,95}[.]apk")&&file.endsWith("-"+Edition.NAME+".apk")&&names.contains(file)&&
     m.getInt("min")>=26&&m.getLong("size")>0&&m.getLong("size")<=128L*Archive.MB&&m.getString("sha256").matches("[0-9a-f]{64}"));
   return m;
  }
@@ -81,8 +81,8 @@ final class Updater {
    if(!ReleasePolicy.accepts(tag,r.getBoolean("draft"),pre,includeTest)||seen.contains(pre))continue;
    JSONArray assets=r.getJSONArray("assets");Set<String> names=new HashSet<>();
    for(int k=0;k<assets.length();k++)names.add(assets.getJSONObject(k).getString("name"));
-   if(!names.contains("yyq-android.json"))continue;
-   JSONObject m=verify(fetch(PAGE+"/download/"+tag+"/yyq-android.json",16384),tag,names);
+   String manifest="yyq-android-"+Edition.NAME+".json";if(!names.contains(manifest))continue;
+   JSONObject m=verify(fetch(PAGE+"/download/"+tag+"/"+manifest,16384),tag,names);
    seen.add(pre);
    if(ReleasePolicy.newer(build,m.getInt("build"),m.getInt("min"),Build.VERSION.SDK_INT)){best=m;build=m.getInt("build");}
   }

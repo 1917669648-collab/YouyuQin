@@ -23,6 +23,7 @@ public class Main extends Activity {
  final ExecutorService worker=Executors.newSingleThreadExecutor();
  final Playlist playlist=new Playlist();
  final Preview preview=new Preview();
+ final Studio studio=new Studio(this);
  final List<Song> library=new ArrayList<>();
  SharedPreferences prefs;
  WebView web;
@@ -52,7 +53,7 @@ public class Main extends Activity {
     Uri u=req.getUrl();String path=u.getPath();
     if("https".equals(u.getScheme())&&"appassets.androidplatform.net".equals(u.getAuthority())&&path!=null)try{
      if(path.equals("/cover.png"))return new WebResourceResponse("image/png",null,new FileInputStream(Backup.cover(Main.this)));
-     if(path.matches("/(index[.]html|ui[.]css|app[.]js|icons[.]js|icon[.]png|qizhi[.]webp|xiao[.]webp)")){
+     if(path.matches("/(index[.]html|ui[.]css|studio[.]css|app[.]js|studio[.]js|icons[.]js|icon[.]png|qizhi[.]webp|xiao[.]webp)")){
       String mime=path.endsWith(".html")?"text/html":path.endsWith(".js")?"application/javascript":path.endsWith(".css")?"text/css":path.endsWith(".webp")?"image/webp":"image/png";
       return new WebResourceResponse(mime,"UTF-8",getAssets().open("ui"+path));
      }
@@ -82,7 +83,7 @@ public class Main extends Activity {
  void publish(boolean full){
   if(port==null||isDestroyed())return;
   Theme skin=new Theme(prefs.getAll());
-  JSONObject state=obj("updates",updates.state(),"transfer",transferStatus,"mode",playlist.mode,"queue",new JSONArray(playlist.pending),"id",selected,"speed",speed,"busy",busy,"loaded",loaded,"problem",problem,"touchNotice",touchNotice,
+  JSONObject state=obj("studioEnabled",Edition.STUDIO,"updates",updates.state(),"transfer",transferStatus,"mode",playlist.mode,"queue",new JSONArray(playlist.pending),"id",selected,"speed",speed,"busy",busy,"loaded",loaded,"problem",problem,"touchNotice",touchNotice,
    "connected",Piano.current!=null,"armed",armed(),"ready",plan!=null,
    "duration",plan==null?0:Arrange.end(plan),"playing",preview.active,"pos",preview.active?preview.position:offset,
    "jade",skin.jade,"sync",skin.sync,"hud",skin.hud,
@@ -193,6 +194,8 @@ public class Main extends Activity {
  }
  void handle(JSONObject msg)throws Exception{
   String cmd=msg.getString("cmd");int n=msg.optInt("n",-1);String id=msg.optString("id");
+  if(cmd.startsWith("studio")){if(Edition.STUDIO)studio.handle(cmd,msg);return;}
+  if(studio.open)return;
   if(cmd.startsWith("update")){updates.action(cmd);return;}
   if(busy&&cmd.equals("theme"))return;
   if(cmd.equals("theme")){
@@ -342,9 +345,15 @@ public class Main extends Activity {
    else confirmRestore(uri);
    return;
   }
+  if(req==12){
+   ClipData picked=data.getClipData();
+   if(picked!=null){for(int i=0;i<Math.min(9,picked.getItemCount());i++)studio.importBank(picked.getItemAt(i).getUri());}
+   else if(uri!=null)studio.importBank(uri);
+   return;
+  }
   if(req==9&&pending!=null&&uri!=null){
    byte[] output=pending;pending=null;
-   worker.execute(()->{try(OutputStream stream=getContentResolver().openOutputStream(uri,"wt")){stream.write(output);stream.flush();runOnUiThread(()->message("已导出兼容 JSON"));}catch(Exception e){failed(e);}});return;
+   worker.execute(()->{try(OutputStream stream=getContentResolver().openOutputStream(uri,"wt")){stream.write(output);stream.flush();runOnUiThread(()->{message("已导出兼容 JSON");if(studio.open)studio.emit("saved");});}catch(Exception e){failed(e);}});return;
   }
   if(req==8&&uri!=null){
    busy=true;publish(false);worker.execute(()->{
@@ -379,6 +388,7 @@ public class Main extends Activity {
  }
  final Runnable tick=new Runnable(){public void run(){
   if(!foreground||isDestroyed())return;
+  if(studio.open){studio.tick();web.postDelayed(this,80);return;}
   updates.autoCheck();
   String key=(Piano.current!=null)+"/"+armed()+"/"+getSharedPreferences("piano",0).getString("status","");
   if(!key.equals(status)){status=key;publish(false);}
@@ -386,8 +396,8 @@ public class Main extends Activity {
   web.postDelayed(this,preview.active?200:500);
  }};
  @Override public void onBackPressed(){if(port==null)super.onBackPressed();else web.evaluateJavascript("back()",value->{if("false".equals(value))moveTaskToBack(true);});}
- @Override protected void onResume(){super.onResume();foreground=true;status="";web.onResume();if(loaded&&!busy){String id=prefs.getString("id",selected);if(!id.equals(selected))for(Song s:library)if(id.equals(s.id)){select(s,false);break;}}tick.run();}
- @Override protected void onPause(){foreground=false;web.removeCallbacks(tick);if(preview.active){offset=preview.position;preview.stop();publish(false);}web.onPause();super.onPause();}
- @Override protected void onDestroy(){worker.shutdownNow();silence();if(port!=null)port.close();port=null;web.destroy();super.onDestroy();}
+ @Override protected void onResume(){super.onResume();foreground=true;status="";web.onResume();if(!studio.open&&loaded&&!busy){String id=prefs.getString("id",selected);if(!id.equals(selected))for(Song s:library)if(id.equals(s.id)){select(s,false);break;}}tick.run();}
+ @Override protected void onPause(){foreground=false;studio.pause();web.removeCallbacks(tick);if(preview.active){offset=preview.position;preview.stop();publish(false);}web.onPause();super.onPause();}
+ @Override protected void onDestroy(){studio.pause();worker.shutdownNow();silence();if(port!=null)port.close();port=null;web.destroy();super.onDestroy();}
 }
 
