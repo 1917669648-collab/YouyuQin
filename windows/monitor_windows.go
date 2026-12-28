@@ -63,6 +63,9 @@ func (m *monitor) init(inst, font uintptr) {
 
 }
 func (m *monitor) text(a *app, err error) string {
+	if a == &ui && duet != nil {
+		return duet.message()
+	}
 	side := map[uintptr]string{5: "后退", 6: "前进"}[a.sideVK]
 	if side == "" {
 		side = keyLabel(int(a.sideVK))

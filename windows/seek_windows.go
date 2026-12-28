@@ -45,6 +45,7 @@ type gameStrip struct {
 	owner            *Player
 	dragging, button bool
 	dest             time.Duration
+	trimButton       int
 }
 
 var strip gameStrip
@@ -66,6 +67,7 @@ func (s *gameStrip) valid() bool {
 func (s *gameStrip) cancel() {
 	s.dragging = false
 	s.button = false
+	s.trimButton = 0
 	if s.h != 0 && win("GetCapture") == s.h {
 		win("ReleaseCapture")
 	}
@@ -87,7 +89,7 @@ func (s *gameStrip) refresh(a *app, visible bool) {
 		s.owner = a.active
 		var r rect
 		win("GetWindowRect", hud.window, uintptr(unsafe.Pointer(&r)))
-		win("SetWindowPos", s.h, ^uintptr(0), arg(int(r.l)), arg(int(r.b)+2), 0, 0, 0x51)
+		win("SetWindowPos", s.h, ^uintptr(0), arg(int(r.l)), arg(int(r.b)+2), arg(px(416)), arg(px(s.height())), 0x50)
 	}
 	// Non-activating windows can miss mouse-up outside their bounds.
 	if s.dragging && !mouseDown(1) {
@@ -137,10 +139,13 @@ func (s *gameStrip) paint(h uintptr) {
 		return
 	}
 	p := skins[home.prefs.skin()]
-	buf := bitmap(px(416), px(34))
+	buf := bitmap(px(416), px(s.height()))
 	defer buf.close()
 	c := buf.dc
-	c.fill(0, 0, 416, 34, 0, p.hud)
+	c.fill(0, 0, 416, s.height(), 0, p.hud)
+	if s.owner.duet {
+		s.paintTrim(c, p)
+	}
 	length := s.owner.score.Length
 	at := max(0, min(s.owner.pos(time.Now()), length))
 	if s.dragging {
@@ -167,6 +172,7 @@ func (s *gameStrip) paint(h uintptr) {
 func stripProc(h uintptr, m uint32, w, l uintptr) uintptr {
 	s := &strip
 	x := int(int16(l))
+	y := int(int16(l >> 16))
 	switch m {
 	case 0x21:
 		return 3 // MA_NOACTIVATE
@@ -179,7 +185,14 @@ func stripProc(h uintptr, m uint32, w, l uintptr) uintptr {
 		if !s.valid() {
 			return 0
 		}
-		if x >= px(358) {
+		s.trimButton = 0
+		s.button = false
+		if y >= px(34) {
+			s.trimButton = s.trimHit(x, y)
+			if s.trimButton == 0 {
+				return 0
+			}
+		} else if x >= px(358) {
 			s.button = true
 		} else if x <= px(285) && s.pause() {
 			s.dragging = true
@@ -194,6 +207,12 @@ func stripProc(h uintptr, m uint32, w, l uintptr) uintptr {
 			s.dest = trackTime(x, px(16), px(258), ui.score.Length)
 			if m == 0x202 {
 				s.commit()
+			}
+		} else if m == 0x202 && s.trimButton != 0 {
+			id := s.trimButton
+			s.cancel()
+			if s.valid() && s.trimHit(x, y) == id {
+				s.owner.adjustPhase(time.Now(), time.Duration(trimControls[id-1].ms)*time.Millisecond)
 			}
 		} else if m == 0x202 && s.button {
 			s.cancel()

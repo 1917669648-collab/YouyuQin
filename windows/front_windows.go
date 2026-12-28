@@ -91,6 +91,12 @@ func (f *front) draw(c canvas) {
 			f.notePanel(c, p, button)
 		} else {
 			f.list(c, p, region, button)
+			if duet == nil {
+				button(singleDuetID, 104, 546, 124, 36, "单曲共鸣", p.surface, p.accent)
+				button(resonanceID, 238, 546, 138, 36, "全库共鸣", p.surface, p.accent)
+			} else {
+				button(resonanceID, 104, 546, 272, 36, "取消共鸣", p.surface, p.accent)
+			}
 		}
 		region(seekID, 426, 443, 508, 22)
 		f.transport(c, p, button)
@@ -340,6 +346,10 @@ func (f *front) click(id int) {
 		f.selectOption(id)
 		return
 	}
+	if id == resonanceID || id == singleDuetID {
+		startDuet(id == singleDuetID)
+		return
+	}
 	if edition != "Play" && !f.settings && f.studioClick(id) {
 		return
 	}
@@ -415,14 +425,9 @@ func (f *front) click(id int) {
 		}
 	case perform:
 		f.audio.lastErr = ""
-		if ui.active != nil && ui.mode == "试听" {
-			pos := ui.active.pos(time.Now())
-			ui.halt("已停止")
-			if pos > 0 && pos < ui.score.Length {
-				ui.cue = pos
-			}
-		}
-		if busy() {
+		if ui.armed {
+			ui.cancelStart("已取消倒计时")
+		} else if ui.active != nil && ui.mode != "试听" {
 			ui.halt("已停止")
 		} else {
 			ui.start(true)
@@ -653,7 +658,7 @@ func (f *front) init(inst uintptr) bool {
 	r := box(0, 0, clientWidth, 600+top)
 	user32.NewProc("AdjustWindowRect").Call(uintptr(unsafe.Pointer(&r)), style, 0)
 	width, height := int(r.r-r.l), int(r.b-r.t)
-	f.h, _, _ = user32.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(u("YouyuLibrary"))), uintptr(unsafe.Pointer(u("幽鱼琴   ·   "+pcVersion+"-"+edition))), style, arg((int(win("GetSystemMetrics", 0))-width)/2), arg((int(win("GetSystemMetrics", 1))-height)/2-12), arg(width), arg(height), 0, 0, inst, 0)
+	f.h, _, _ = user32.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(u("YouyuLibrary"))), uintptr(unsafe.Pointer(u("幽鱼琴   ·   "+pcVersion+"-"+edition+" · "+duetVersion))), style, arg((int(win("GetSystemMetrics", 0))-width)/2), arg((int(win("GetSystemMetrics", 1))-height)/2-12), arg(width), arg(height), 0, 0, inst, 0)
 	if f.h == 0 {
 		return false
 	}

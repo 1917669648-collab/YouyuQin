@@ -320,6 +320,9 @@ func (a *app) buttons() {
 	enable.Call(a.saveButton, boolarg(canEdit && (a.dirty || a.edit.annotated)))
 }
 func (a *app) halt(s string) {
+	if a == &ui {
+		cancelDuet()
+	}
 	if home.roll.open && a == &ui {
 		home.roll.cue = 0
 	} else {
@@ -551,9 +554,37 @@ func (a *app) launch(out output, now time.Time) {
 	}
 	a.cue = 0
 }
+
+// A countdown has not sent any keys. Keep its start point on cancellation
+// or a failed foreground check. Explicit Stop and song changes still reset it.
+func (a *app) cancelStart(reason string) {
+	if a == &ui {
+		cancelDuet()
+	}
+	a.armed = false
+	a.buttons()
+	if a.cue > 0 {
+		reason += " · 保留起点 " + seekTime(a.cue, a.score.Length)
+	}
+	a.state(reason)
+}
+func (a *app) countdownText(now time.Time) string {
+	remaining := max(1, int((a.deadline.Sub(now)+time.Second-1)/time.Second))
+	return fmt.Sprintf("从 %s 开始 · %d 秒内切回原神乐器界面", seekTime(a.cue, a.score.Length), remaining)
+}
 func (a *app) start(game bool) {
 	if home.dragging || game && (home.editing || home.settings || home.popup != 0) {
 		return
+	}
+	if game && !a.armed && a.active != nil && a.mode == "试听" {
+		// Freeze the output clock before closing the audio device, including while paused.
+		at := a.active.pos(time.Now())
+		a.halt("试听结束")
+		if at >= a.score.Length {
+			a.state("试听已到曲尾，请拖动选择起点，或再次点击从头演奏")
+			return
+		}
+		a.cue = max(0, at)
 	}
 	if a.armed || a.active != nil || len(a.score.Events) == 0 {
 		return
@@ -569,10 +600,11 @@ func (a *app) start(game bool) {
 		}
 	} else {
 		hud.output = nil
-		a.deadline = time.Now().Add(7 * time.Second)
+		now := time.Now()
+		a.deadline = now.Add(7 * time.Second)
 		a.armed = true
 		a.mode = "游戏演奏"
-		a.state("7 秒内切回已打开乐器界面的《原神》")
+		a.state(a.countdownText(now))
 	}
 	a.buttons()
 }
@@ -627,7 +659,7 @@ func (a *app) sideTick(now time.Time) {
 	cmd := sideDecision(true, true, err == nil, a.armed, false)
 	switch cmd {
 	case sideStop:
-		a.halt("已取消倒计时（快捷键）")
+		a.cancelStart("已取消倒计时（快捷键）")
 	case sideStart:
 		a.speed = a.getSpeed()
 		a.mode = "游戏演奏"
@@ -638,21 +670,30 @@ func (a *app) sideTick(now time.Time) {
 }
 func (a *app) tick() {
 	now := time.Now()
+	if a == &ui && duet != nil {
+		duet.tick(now)
+		if a.active != nil {
+			if _, err := a.active.step(time.Now()); err != nil {
+				a.halt(err.Error())
+			}
+		}
+		return
+	}
 	if home.gameNext() {
 		return
 	}
 	a.sideTick(now)
 	if a.armed {
 		if now.Before(a.deadline) {
-			a.state(fmt.Sprintf("%d 秒内切回已打开乐器界面的《原神》", 1+int(a.deadline.Sub(now)/time.Second)))
+			a.state(a.countdownText(now))
+			return
+		}
+		w, pid, err := target()
+		if err != nil {
+			a.cancelStart(err.Error())
 			return
 		}
 		a.armed = false
-		w, pid, err := target()
-		if err != nil {
-			a.halt(err.Error())
-			return
-		}
 		hud.output = &gameOut{window: w, pid: pid}
 		a.launch(hud.output, now)
 		a.buttons()
@@ -670,7 +711,7 @@ func (a *app) tick() {
 	}
 	if done {
 		g, _ := a.active.out.(*gameOut)
-		if !home.advance(g, true) {
+		if a.active.duet || !home.advance(g, true) {
 			a.halt("演奏完成")
 		}
 		return

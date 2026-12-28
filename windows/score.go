@@ -183,7 +183,32 @@ type timelineOutput interface {
 	progress() (frames int, done bool, err error)
 	setPaused(bool) error
 }
+
+// Phase is measured in wall time, before applying the score speed.
+// Ramp at 20% of elapsed time so the event cursor never jumps or rewinds.
+type duetPhase struct {
+	base, target, at time.Duration
+}
+
+func (d duetPhase) value(elapsed time.Duration) time.Duration {
+	limit := max(0, elapsed-d.at) / 5
+	return d.base + max(-limit, min(limit, d.target-d.base))
+}
+func (p *Player) adjustPhase(now time.Time, delta time.Duration) {
+	if !p.duet || !p.pausedAt.IsZero() {
+		return
+	}
+	elapsed := now.Sub(p.started)
+	target := max(-time.Second, min(time.Second, p.phase.target+delta))
+	if delta == 0 {
+		target = 0
+	}
+	p.phase = duetPhase{base: p.phase.value(elapsed), target: target, at: elapsed}
+}
+
 type Player struct {
+	phase             duetPhase
+	duet              bool
 	loopA, loopB      time.Duration
 	offset            time.Duration
 	prime             bool
@@ -213,12 +238,17 @@ func (p *Player) pos(now time.Time) time.Duration {
 	if !p.pausedAt.IsZero() {
 		now = p.pausedAt
 	}
-	return p.offset + time.Duration(float64(now.Sub(p.started))*float64(p.speed)/100)
+	elapsed := now.Sub(p.started)
+	if p.duet {
+		elapsed += p.phase.value(elapsed)
+	}
+	return p.offset + time.Duration(float64(elapsed)*float64(p.speed)/100)
 }
 
 // Locate only on a fresh or paused output. Work on the already spaced
 // events so a cut inside a repeated key's release gap stays silent.
 func (p *Player) locate(at time.Duration, now time.Time) {
+	p.phase = duetPhase{}
 	p.offset = max(0, min(at, p.score.Length))
 	p.started = now
 	if !p.pausedAt.IsZero() {
@@ -316,6 +346,21 @@ func (p *Player) step(now time.Time) (bool, error) {
 	}
 	for p.idx < len(p.score.Events) && p.score.Events[p.idx].At <= elapsed {
 		e := p.score.Events[p.idx]
+		// A duet joins on a fresh attack. Ignore releases of notes
+		// that started before the join and were never pressed here.
+		if p.duet && !e.Down {
+			var owned strings.Builder
+			for j := range e.Key {
+				if p.held[e.Key[j]] {
+					owned.WriteByte(e.Key[j])
+				}
+			}
+			e.Key = owned.String()
+			if e.Key == "" {
+				p.idx++
+				continue
+			}
+		}
 		if err := p.out.Apply(e.Key, e.Down); err != nil {
 			return false, err
 		}

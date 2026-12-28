@@ -161,6 +161,9 @@ func (f *front) transport(c canvas, p palette, b buttonFn) {
 	}
 	if ui.armed {
 		action = "取消倒计时"
+		if duet != nil {
+			action = "取消共鸣"
+		}
 	} else if ui.active != nil && ui.mode == "游戏演奏" {
 		action = "停止演奏"
 	}
